@@ -18,6 +18,8 @@ in {
     openssl
     pkg-config
     pre-commit
+    (pkgs.callPackage ./nix/deslop-please.nix {})
+    (python3.withPackages (ps: [ps.numpy]))
     jetbrains-mono
     rustup
   ]) ++ [ verus ] ++ linuxLibraries;
@@ -37,7 +39,8 @@ in {
     RUST_BACKTRACE = "1";
   };
 
-  tasks."project:check".exec = "cargo check --workspace --all-targets --locked";
+  tasks."project:check".exec = "cargo check --workspace --all-targets --locked && deslop-please --allow deslop-allow.txt";
+  tasks."project:check:architecture".exec = "deslop-please --allow deslop-allow.txt";
   tasks."project:test".exec = "cargo test --workspace --locked";
   tasks."project:run".exec = "cargo run -p helix-typst --bin hx";
   tasks."verus:setup".exec = "rustup toolchain install ${verus.requiredRustToolchain} --profile minimal";

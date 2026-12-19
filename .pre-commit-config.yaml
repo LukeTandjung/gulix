@@ -24,6 +24,13 @@ repos:
         pass_filenames: false
         stages: [pre-commit]
 
+      - id: deslop-please
+        name: architectural lint (deslop-please)
+        entry: devenv tasks run project:check:architecture
+        language: system
+        pass_filenames: false
+        stages: [pre-commit]
+
       - id: verus
         name: Verus verify preview contracts
         entry: devenv tasks run project:verify

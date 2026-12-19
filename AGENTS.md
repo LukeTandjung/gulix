@@ -49,6 +49,33 @@ Do not write example-based tests. Use integration and property-based tests for
 runtime behaviour, and Verus proofs for pure state and layout contracts. Tests
 must add behavioural coverage beyond the implementation's verified contracts.
 
+## Architecture and readability hygiene
+
+- `deslop-please` (`nix/deslop-please.nix`, pinned to
+  `LukeTandjung/deslop-please`) enforces module-level structural invariants
+  (`module-cycle`, `tangle`, `field-leak`, `shallow-module`, `wide-directory`,
+  `long-file`) across the Cargo workspace as part of
+  `devenv tasks run project:check`. Existing repository debt is suppressed by
+  `deslop-allow.txt`; fix new diagnostics rather than expanding that baseline.
+- `.agents/skills/codehygiene/` provides the repository-scoped offline
+  `codehygiene` skill for touched-diff structural and control-flow readability
+  checks:
+  `python3 .agents/skills/codehygiene <files> --check --no-color`.
+  Keep `codehygiene` scoped to newly written or modified files rather than
+  full-repository sweeps.
+
+## Code style
+
+Prefer inline logic over small helper functions. Jumping between helpers to
+follow one flow is harder than reading it top to bottom.
+
+- Write a flow as one readable sequence of steps. Put a short comment above each
+  step saying what it does and why.
+- Extract a function only when it is reused with the same meaning, hides real
+  complexity behind a simple interface, or marks a boundary that tests use.
+- Do not add one-line wrappers, pass-through functions, or helpers that are
+  called once.
+
 ## Verus
 
 Cargo owns `helix-typst`'s pinned `vstd` dependency. Contracts live beside the
