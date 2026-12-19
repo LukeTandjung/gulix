@@ -7,7 +7,6 @@ module-cycle helix_term::commands,helix_term::compositor,helix_term::config,heli
 module-cycle helix_term::handlers::completion::request,helix_term::handlers::completion::word
 module-cycle helix_term::ui::document,helix_term::ui::text_decorations
 module-cycle helix_tui::backend,helix_tui::terminal
-module-cycle helix_typst::api::active,helix_typst::api::frame,helix_typst::api::frontend,helix_typst::api::session
 module-cycle helix_view::annotations,helix_view::document,helix_view::editor,helix_view::expansion,helix_view::gutter,helix_view::handlers,helix_view::info,helix_view::register,helix_view::tree,helix_view::view
 tangle helix_core::snippets::elaborate::Snippet,helix_core::snippets::render::SnippetRender
 tangle helix_term::compositor::Callback,helix_term::compositor::Component,helix_term::compositor::Compositor,helix_term::compositor::Context,helix_term::compositor::EventResult,helix_term::job::Callback,helix_term::job::EditorCallbackFollowup,helix_term::job::EditorCompositorCallback,helix_term::job::Job,helix_term::job::JobFuture,helix_term::job::Jobs,helix_term::job::dispatch_callback

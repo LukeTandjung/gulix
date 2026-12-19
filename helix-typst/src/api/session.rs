@@ -21,7 +21,7 @@ use helix_term::{
 
 use crate::{RenderContext, TerminalLayout};
 
-use super::{frontend::Msg, style::Style};
+use super::{message::Msg, style::Style};
 
 /// Monospace terminal fonts commonly advance about 0.6em per cell.
 const MONOSPACE_ADVANCE_EM: f32 = 0.6;
@@ -145,7 +145,11 @@ impl HelixSession {
 
     pub fn current_rope(&self) -> Rope {
         let view = self.editor.tree.get(self.editor.tree.focus);
-        self.editor.document(view.doc).unwrap().text().clone()
+        let document = self
+            .editor
+            .document(view.doc)
+            .expect("current view has a document");
+        document.text().clone()
     }
 
     pub fn current_cursor(&self) -> usize {

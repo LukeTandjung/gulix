@@ -2,6 +2,7 @@ mod active;
 mod ansi;
 mod frame;
 mod frontend;
+mod message;
 mod session;
 mod style;
 

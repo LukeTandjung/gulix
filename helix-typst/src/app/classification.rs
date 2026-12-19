@@ -36,38 +36,7 @@ fn visit(
     fragments: &mut Vec<DiscoveredFragment>,
 ) {
     if node.kind() == SyntaxKind::Markup {
-        let mut children = node.children().scan(node_start, |offset, child| {
-            let start = *offset;
-            *offset += child.len();
-            Some((start, child))
-        });
-
-        while let Some((start, child)) = children.next() {
-            match child.kind() {
-                SyntaxKind::Hash => {
-                    while let Some((child_start, child)) = children.next() {
-                        if child.kind() == SyntaxKind::Space {
-                            continue;
-                        }
-
-                        if let Some(fragment) = classify(child, source, child_start, start) {
-                            fragments.push(fragment);
-                        }
-
-                        break;
-                    }
-                }
-                SyntaxKind::LineComment | SyntaxKind::BlockComment => {}
-                _ => {
-                    if let Some(fragment) = classify(child, source, start, start) {
-                        fragments.push(fragment);
-                    } else {
-                        visit(child, source, start, start, fragments);
-                    }
-                }
-            }
-        }
-
+        visit_markup(node, source, node_start, fragments);
         return;
     }
 
@@ -95,6 +64,38 @@ fn visit(
         Some((start, child))
     }) {
         visit(child, source, start, start, fragments);
+    }
+}
+
+fn visit_markup(
+    node: &SyntaxNode,
+    source: &str,
+    node_start: usize,
+    fragments: &mut Vec<DiscoveredFragment>,
+) {
+    let mut children = node.children().scan(node_start, |offset, child| {
+        let start = *offset;
+        *offset += child.len();
+        Some((start, child))
+    });
+
+    while let Some((start, child)) = children.next() {
+        match child.kind() {
+            SyntaxKind::Hash => {
+                let fragment = children
+                    .by_ref()
+                    .find(|(_, child)| child.kind() != SyntaxKind::Space)
+                    .and_then(|(child_start, child)| classify(child, source, child_start, start));
+                if let Some(fragment) = fragment {
+                    fragments.push(fragment);
+                }
+            }
+            SyntaxKind::LineComment | SyntaxKind::BlockComment => {}
+            _ => match classify(child, source, start, start) {
+                Some(fragment) => fragments.push(fragment),
+                None => visit(child, source, start, start, fragments),
+            },
+        }
     }
 }
 

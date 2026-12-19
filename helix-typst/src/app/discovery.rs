@@ -34,36 +34,14 @@ pub fn reconcile_fragments<'a>(
                 continue;
             }
 
-            let previous_index = {
-                let mut best: Option<(usize, (usize, usize))> = None;
-                for (index, (previous_fragment, old_source)) in previous.iter().enumerate() {
-                    if previous_fragment.kind != fragment.kind
-                        || used.contains(&previous_fragment.id)
-                        || (exact_only && old_source != &fragment.source)
-                    {
-                        continue;
-                    }
-
-                    let score = (
-                        previous_fragment.range.start.abs_diff(fragment.range.start),
-                        index,
-                    );
-                    if best
-                        .as_ref()
-                        .is_none_or(|(_, best_score)| score < *best_score)
-                    {
-                        best = Some((index, score));
-                    }
-                }
-
-                best.map(|(index, _)| index)
+            let Some(previous_index) = best_previous_match(&previous, fragment, &used, exact_only)
+            else {
+                continue;
             };
 
-            if let Some(previous_index) = previous_index {
-                let id = previous[previous_index].0.id;
-                used.insert(id);
-                assignments[index] = Some(id);
-            }
+            let id = previous[previous_index].0.id;
+            used.insert(id);
+            assignments[index] = Some(id);
         }
     }
 
@@ -89,4 +67,27 @@ pub fn reconcile_fragments<'a>(
             }
         })
         .collect()
+}
+
+fn best_previous_match(
+    previous: &[(&Fragment, String)],
+    fragment: &DiscoveredFragment,
+    used: &HashSet<FragmentId>,
+    exact_only: bool,
+) -> Option<usize> {
+    previous
+        .iter()
+        .enumerate()
+        .filter(|(_, (previous_fragment, old_source))| {
+            previous_fragment.kind == fragment.kind
+                && !used.contains(&previous_fragment.id)
+                && (!exact_only || *old_source == fragment.source)
+        })
+        .min_by_key(|(index, (previous_fragment, _))| {
+            (
+                previous_fragment.range.start.abs_diff(fragment.range.start),
+                *index,
+            )
+        })
+        .map(|(index, _)| index)
 }

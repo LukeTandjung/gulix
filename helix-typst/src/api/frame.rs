@@ -23,7 +23,7 @@ use crate::{
     DocumentPreview, FragmentId, FragmentKind, Presentation, RenderedFragment, TerminalLayout,
 };
 
-use super::{ansi::AnsiWriter, frontend::Msg, style::Style};
+use super::{ansi::AnsiWriter, message::Msg, style::Style};
 
 struct PreviewLayout {
     id: FragmentId,
@@ -430,7 +430,9 @@ impl<'a> PreviewFrame<'a> {
         viewport_top_row: usize,
         inline_nodes: &BTreeMap<usize, Node<Msg>>,
     ) -> anyhow::Result<()> {
-        for (row, source) in self.rows.iter().enumerate().skip(start).take(end - start) {
+        let row_count = end.min(self.rows.len()).saturating_sub(start);
+        for row in start..start + row_count {
+            let source = &self.rows[row];
             if let Some(node) = inline_nodes.get(&row) {
                 children.push(node.clone());
             } else if self.modal_open {
@@ -679,9 +681,11 @@ impl<'a> PreviewFrame<'a> {
                 .align(ui::Align::Center)
                 .min(Bound::w(Extent::Ch(inner_width as f64)))
                 .child(image);
-            Ok(ui::row().child(gutter).child(column).into())
+            let row = ui::row().child(gutter).child(column);
+            Ok(row.into())
         } else {
-            Ok(ui::row().child(gutter).child(image).into())
+            let row = ui::row().child(gutter).child(image);
+            Ok(row.into())
         }
     }
 }

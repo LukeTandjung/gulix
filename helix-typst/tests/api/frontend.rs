@@ -38,12 +38,13 @@ quickcheck! {
         helix.dispatch_key(&insert_mode_key());
         helix.dispatch_key(&tern_sdk::Key::named("escape"));
         let mut document = preview_document(&helix);
-        let id = document
-            .presentations(None)
-            .expect("block presentation")
-            .map(|(id, _)| id)
-            .next()
-            .expect("code block");
+
+        let (id, _) = {
+            let mut presentations = document
+                .presentations(None)
+                .expect("block presentation");
+            presentations.next().expect("code block")
+        };
         let mut active = ActiveFragment::new();
         let position = cursor % (source.chars().count() + 1);
         helix.select(position);

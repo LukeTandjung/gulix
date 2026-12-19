@@ -141,16 +141,19 @@ impl TypstRenderer for TypstCliRenderer {
         let source = assemble_source(&plan, request.source);
 
         let root = &context.source_root;
+
         let input = tempfile::Builder::new()
             .prefix(".gulix-")
             .suffix(".typ")
             .tempfile_in(root)
             .map_err(TypstCliError::Io)?;
+
         let output = tempfile::Builder::new()
             .prefix(".gulix-")
             .suffix(".svg")
             .tempfile_in(root)
             .map_err(TypstCliError::Io)?;
+
         std::fs::write(input.path(), source.as_bytes()).map_err(TypstCliError::Io)?;
 
         let result = std::process::Command::new(&self.executable)

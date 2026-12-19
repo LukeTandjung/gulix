@@ -2,21 +2,17 @@
 
 use std::path::Path;
 
+use helix_core::Rope;
 use tern_sdk::{Input, Options, Session, SurfaceOptions};
 
 use crate::{
-    DocumentPreview, FragmentId, RenderRuntime, TypstCliRenderer, TypstRenderer, UsvgProcessor,
+    DocumentPreview, RenderRuntime, TypstCliRenderer, TypstRenderer, UsvgProcessor,
     DEFAULT_SETTINGS,
 };
 
-use super::{active::ActiveFragment, frame::PreviewFrame, session::HelixSession, style::Style};
-
-#[derive(Clone, Debug)]
-pub enum Msg {
-    Reveal(FragmentId),
-    Deactivate,
-    Click { row: usize, col: usize },
-}
+use super::{
+    active::ActiveFragment, frame::PreviewFrame, message::Msg, session::HelixSession, style::Style,
+};
 
 /// Runs Helix inside Tern and coordinates preview rendering.
 pub fn run(path: Option<&Path>) -> anyhow::Result<bool> {
@@ -131,15 +127,7 @@ pub fn run(path: Option<&Path>) -> anyhow::Result<bool> {
 
                 let source = helix.current_rope();
                 if source != previous_source {
-                    document
-                        .replace_source(source)
-                        .map_err(|error| anyhow::anyhow!("invalid edited fragments: {error:?}"))?;
-                    if active
-                        .active()
-                        .is_some_and(|_| document.presentations(active.active()).is_none())
-                    {
-                        active.deactivate(&mut document);
-                    }
+                    apply_edited_source(&mut active, &mut document, source)?;
                 }
                 dirty = true;
                 reveal_cursor = true;
@@ -191,6 +179,22 @@ pub fn run(path: Option<&Path>) -> anyhow::Result<bool> {
     session.close()?;
 
     Ok(true)
+}
+
+fn apply_edited_source(
+    active: &mut ActiveFragment,
+    document: &mut DocumentPreview,
+    source: Rope,
+) -> anyhow::Result<()> {
+    document
+        .replace_source(source)
+        .map_err(|error| anyhow::anyhow!("invalid edited fragments: {error:?}"))?;
+    let active_id = active.active();
+    if active_id.is_some_and(|_| document.presentations(active_id).is_none()) {
+        active.deactivate(document);
+    }
+
+    Ok(())
 }
 
 #[cfg(test)]

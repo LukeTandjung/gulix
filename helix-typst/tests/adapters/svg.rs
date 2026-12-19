@@ -7,8 +7,18 @@ use quickcheck::{quickcheck, TestResult};
 fn assert_contract(processor: &UsvgProcessor, rendered: &RenderedFragment) {
     let root = xmltree::Element::parse(rendered.svg.as_bytes()).expect("well-formed SVG");
     assert_eq!(root.name, "svg");
-    let width: f32 = root.attributes.get("width").unwrap().parse().unwrap();
-    let height: f32 = root.attributes.get("height").unwrap().parse().unwrap();
+    let width: f32 = root
+        .attributes
+        .get("width")
+        .expect("width attribute")
+        .parse()
+        .expect("numeric width");
+    let height: f32 = root
+        .attributes
+        .get("height")
+        .expect("height attribute")
+        .parse()
+        .expect("numeric height");
     assert!(width.is_finite() && width > 0.0);
     assert!(height.is_finite() && height > 0.0);
     assert_eq!(width, rendered.intrinsic_width_px);

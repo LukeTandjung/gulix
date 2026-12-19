@@ -226,12 +226,12 @@ impl SvgProcessor for UsvgProcessor {
         let shift_y = bottom * (1.0 - scale);
         let width = (scale * (right - left) + 2.0 * MARGIN_PX).max(1.0);
         let height = (bottom + MARGIN_PX).max(1.0);
-        let transform = if (scale - 1.0).abs() > f32::EPSILON {
-            format!("translate({shift_x} {shift_y}) scale({scale})")
-        } else if shift_x != 0.0 || shift_y != 0.0 {
-            format!("translate({shift_x} {shift_y})")
-        } else {
-            String::new()
+        let has_scale = (scale - 1.0).abs() > f32::EPSILON;
+        let has_shift = shift_x != 0.0 || shift_y != 0.0;
+        let transform = match (has_scale, has_shift) {
+            (true, _) => format!("translate({shift_x} {shift_y}) scale({scale})"),
+            (false, true) => format!("translate({shift_x} {shift_y})"),
+            (false, false) => String::new(),
         };
 
         let mut svg = document.svg;

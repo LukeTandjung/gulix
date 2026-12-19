@@ -122,7 +122,10 @@ quickcheck! {
             .replace_source(Rope::from(format!("{prefix}{insertion}\n\n{fragment}")))
             .expect("Unicode replacement must be valid");
         let edited_ids = ids(&mut document);
-        let Some((_, Presentation::Source { range, source })) = document.presentations(None).and_then(|mut presentations| presentations.next()) else {
+        let presentation = document
+            .presentations(None)
+            .and_then(|mut presentations| presentations.next());
+        let Some((_, Presentation::Source { range, source })) = presentation else {
             return TestResult::failed();
         };
 
@@ -142,7 +145,8 @@ quickcheck! {
         let mut source = vec![format!("$ x_{first} $"), format!("$ x_{second} $")];
         let mut document = document(&source.join("\n\n"));
         let original_ids = ids(&mut document);
-        source[usize::from(edit_second)] = format!("$ changed_{changed} $");
+        let target = usize::from(edit_second);
+        source[target] = format!("$ changed_{changed} $");
         document
             .replace_source(Rope::from(source.join("\n\n")))
             .expect("same-kind replacement must be valid");

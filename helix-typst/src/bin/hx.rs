@@ -6,14 +6,14 @@ use helix_term::args::Args;
 #[tokio::main]
 async fn main() -> Result<()> {
     let args = Args::parse_args().context("could not parse arguments")?;
+    let has_overrides =
+        args.log_file.is_some() || args.config_file.is_some() || args.working_directory.is_some();
     let simple_edit = args.files.len() <= 1
         && args.split.is_none()
         && !args.load_tutor
         && !args.strict
         && args.verbosity == 0
-        && args.log_file.is_none()
-        && args.config_file.is_none()
-        && args.working_directory.is_none()
+        && !has_overrides
         && !args.display_help
         && !args.display_version
         && !args.health
