@@ -1,7 +1,7 @@
 use std::{path::Path, sync::Arc};
 
 use arc_swap::{access::Map, ArcSwap};
-use helix_core::{syntax, Rope, Selection};
+use helix_core::{char_idx_at_visual_offset, syntax, Rope, Selection};
 use helix_loader::workspace_trust::WorkspaceTrust;
 use helix_view::{
     editor::{Action, Editor},
@@ -22,6 +22,9 @@ use helix_term::{
 use crate::{RenderContext, TerminalLayout};
 
 use super::{frontend::Msg, style::Style};
+
+/// Monospace terminal fonts commonly advance about 0.6em per cell.
+const MONOSPACE_ADVANCE_EM: f32 = 0.6;
 
 /// Helix state shared by session setup, input dispatch, and frame rendering.
 pub struct HelixSession {
@@ -118,9 +121,16 @@ impl HelixSession {
         } else {
             [0.0, 0.0, 0.0, 1.0]
         };
+        let body_font_size_px = if cell.w > 0.0 {
+            cell_width / MONOSPACE_ADVANCE_EM
+        } else if cell.h > 0.0 {
+            cell.h as f32 * 0.8
+        } else {
+            16.0
+        };
 
         RenderContext {
-            body_font_size_px: if cell.h > 0.0 { cell.h as f32 } else { 16.0 },
+            body_font_size_px,
             foreground_rgba: self
                 .editor
                 .theme
@@ -153,6 +163,35 @@ impl HelixSession {
         let position = position.min(doc.text().len_chars());
 
         doc.set_selection(view_id, Selection::point(position));
+    }
+
+    /// Moves the primary selection to the character under a rendered cell.
+    pub fn click(&mut self, visual_row: usize, column: usize) {
+        let view_id = self.editor.tree.focus;
+        let doc_id = self.editor.tree.get(view_id).doc;
+        let position = {
+            let view = self.editor.tree.get(view_id);
+            let doc = self.editor.document(doc_id).unwrap();
+            let text = doc.text().slice(..);
+            let inner = view.inner_area(doc);
+            let text_fmt = doc.text_format(inner.width, None);
+            let annotations = view.text_annotations(doc, None);
+            let offset = doc.view_offset(view_id).horizontal_offset;
+            let text_col = column
+                .saturating_sub(inner.x as usize)
+                .saturating_add(offset);
+            char_idx_at_visual_offset(
+                text,
+                0,
+                visual_row as isize,
+                text_col,
+                &text_fmt,
+                &annotations,
+            )
+            .0
+        };
+
+        self.select(position);
     }
 
     pub fn dispatch_key(&mut self, key: &Key) {

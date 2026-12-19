@@ -5,7 +5,7 @@ use getset::CopyGetters;
 use std::sync::Arc;
 
 use crate::{
-    core::{FragmentId, FragmentKind, RenderContext},
+    core::{CompilationRequirements, FragmentId, FragmentKind, RenderContext},
     ports::{CanvasFit, CompileRequest, RenderedFragment, SvgProcessor, TypstRenderer},
 };
 
@@ -18,6 +18,7 @@ pub struct RenderRequest {
     pub source: String,
     pub context: Arc<RenderContext>,
     pub canvas_fit: CanvasFit,
+    pub requirements: CompilationRequirements,
 }
 
 #[derive(Debug)]
@@ -42,6 +43,7 @@ impl RenderRequest {
                 kind: self.kind,
                 source: &self.source,
                 context: &self.context,
+                requirements: self.requirements,
             })
             .map_err(RenderError::Typst)?;
         let document = svg

@@ -52,7 +52,7 @@ impl RenderRuntime {
             }
             self.pending.insert(id);
             let renderer = self.renderer.clone();
-            let svg = self.svg;
+            let svg = self.svg.clone();
             self.tasks.spawn_blocking(move || {
                 let result = request.render(&renderer, &svg);
                 (request, result)

@@ -42,6 +42,6 @@ in {
   tasks."project:run".exec = "cargo run -p helix-typst --bin hx";
   tasks."verus:setup".exec = "rustup toolchain install ${verus.requiredRustToolchain} --profile minimal";
   tasks."project:verify".exec = ''
-    cargo verus focus -p helix-typst --locked --lib -- --verify-module core::context --verify-module core::state --verify-module core::layout --verify-module ports::renderer --verify-module ports::svg
+    cargo verus focus -p helix-typst --locked --lib -- --verify-module core::context --verify-module core::requirements --verify-module core::state --verify-module core::layout --verify-module ports::renderer --verify-module ports::svg
   '';
 }

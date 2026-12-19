@@ -2,7 +2,7 @@
 
 use vstd::prelude::*;
 
-use crate::core::{FragmentKind, RenderContext};
+use crate::core::{CompilationRequirements, FragmentKind, RenderContext};
 
 verus! {
 
@@ -24,6 +24,7 @@ pub struct CompileRequest<'a> {
     pub kind: FragmentKind,
     pub source: &'a str,
     pub context: &'a RenderContext,
+    pub requirements: CompilationRequirements,
 }
 
 /// The one Typst compilation port.

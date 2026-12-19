@@ -2,9 +2,10 @@ use std::collections::BTreeMap;
 
 use helix_core::visual_offset_from_block;
 use helix_view::{
-    editor::{Editor, GutterType},
+    editor::{BufferLine, Editor, GutterType},
     graphics::Rect,
     gutter::GutterFn,
+    view::ViewPosition,
 };
 use tern_sdk::{
     ui::{self, Bound, Extent, Node, View},
@@ -42,6 +43,12 @@ struct InlineLayout {
     end_col: usize,
 }
 
+struct TallRestore {
+    editor_area: Rect,
+}
+
+const MAX_TALL_ROWS: usize = 8_000;
+
 /// State shared by all layout and node operations for one frame.
 pub struct PreviewFrame<'a> {
     session: &'a mut Session<Msg>,
@@ -52,6 +59,9 @@ pub struct PreviewFrame<'a> {
     modal_open: bool,
     main_height: usize,
     cell_height_px: f64,
+    tall: bool,
+    cursor_row: Option<usize>,
+    restore: Option<TallRestore>,
 }
 
 impl<'a> PreviewFrame<'a> {
@@ -62,10 +72,56 @@ impl<'a> PreviewFrame<'a> {
         input: &mut Compositor,
         jobs: &mut Jobs,
     ) -> anyhow::Result<Self> {
-        let area = input.size();
-        let mut buffer = Buffer::empty(area);
+        let normal_area = input.size();
+        let modal_open = input.layer_count() > 1
+            || editor.autoinfo.is_some()
+            || input
+                .find::<EditorView>()
+                .is_some_and(|view| view.has_completion());
+        let prompt_open = input.find::<Prompt>().is_some();
+        let use_bufferline = {
+            let config = editor.config();
+            match config.bufferline {
+                BufferLine::Always => true,
+                BufferLine::Multiple if editor.documents.len() > 1 => true,
+                _ => false,
+            }
+        };
+        let tall_rows = if !modal_open && !prompt_open && !use_bufferline {
+            full_document_rows(editor).filter(|rows| *rows > 0 && *rows <= MAX_TALL_ROWS)
+        } else {
+            None
+        };
+        let mut restore = None;
+        let render_area = match tall_rows {
+            Some(rows) => {
+                let normal_editor_area = editor.tree.get(editor.tree.focus).area;
+                let height = u16::try_from(rows + 2)
+                    .map_err(|_| anyhow::anyhow!("document is too tall to render"))?;
+                let tall_area = Rect::new(normal_area.x, normal_area.y, normal_area.width, height);
+                editor.resize(tall_area.clip_bottom(1));
+                let view = editor.tree.get(editor.tree.focus);
+                let doc_id = view.doc;
+                let view_id = view.id;
+                let old_offset = editor.document(doc_id).unwrap().view_offset(view_id);
+                editor.document_mut(doc_id).unwrap().set_view_offset(
+                    view_id,
+                    ViewPosition {
+                        anchor: 0,
+                        vertical_offset: 0,
+                        horizontal_offset: old_offset.horizontal_offset,
+                    },
+                );
+                restore = Some(TallRestore {
+                    editor_area: normal_editor_area,
+                });
+                tall_area
+            }
+            None => normal_area,
+        };
+        let mut buffer = Buffer::empty(render_area);
         input.render(
-            area,
+            render_area,
             &mut buffer,
             &mut InputContext {
                 editor,
@@ -73,26 +129,20 @@ impl<'a> PreviewFrame<'a> {
                 scroll: None,
             },
         );
-        let (cursor, cursor_kind) = input.cursor(area, editor);
+        let (cursor, cursor_kind) = input.cursor(render_area, editor);
         editor.cursor_cache.reset();
         if let Some(cursor) = cursor {
             Style::cursor(&mut buffer, cursor, cursor_kind);
         }
         let rows = AnsiWriter::rows(&buffer)?;
-        let columns = area.width as u32;
-        let modal_open = input.layer_count() > 1
-            || editor.autoinfo.is_some()
-            || input
-                .find::<EditorView>()
-                .is_some_and(|view| view.has_completion());
-        let prompt_open = input.find::<Prompt>().is_some();
-        let main_height = if prompt_open {
-            rows.len()
-        } else {
-            TerminalLayout::new(area.height)
-                .map_or(area.height.saturating_sub(2) as usize, |layout| {
+        let columns = render_area.width as u32;
+        let main_height = match tall_rows {
+            Some(rows) => rows,
+            None if prompt_open => rows.len(),
+            None => TerminalLayout::new(normal_area.height)
+                .map_or(normal_area.height.saturating_sub(2) as usize, |layout| {
                     layout.main_region_rows(prompt_open) as usize
-                })
+                }),
         };
         let cell_height_px = {
             let height = session.caps().cell.unwrap_or_default().h;
@@ -102,6 +152,7 @@ impl<'a> PreviewFrame<'a> {
                 16.0
             }
         };
+        let cursor_row = cursor.map(|cursor| cursor.row as usize);
         Ok(Self {
             session,
             surface,
@@ -111,11 +162,30 @@ impl<'a> PreviewFrame<'a> {
             modal_open,
             main_height,
             cell_height_px,
+            tall: tall_rows.is_some(),
+            cursor_row,
+            restore,
         })
     }
 
     pub fn render(
         mut self,
+        document: &mut DocumentPreview,
+        active: Option<FragmentId>,
+        editor: &mut Editor,
+    ) -> anyhow::Result<Option<usize>> {
+        let cursor_row = if self.tall { self.cursor_row } else { None };
+        let restore = self.restore.take();
+        let result = self.render_inner(document, active, editor);
+        if let Some(restore) = restore {
+            editor.resize(restore.editor_area);
+        }
+        result?;
+        Ok(cursor_row)
+    }
+
+    fn render_inner(
+        &mut self,
         document: &mut DocumentPreview,
         active: Option<FragmentId>,
         editor: &mut Editor,
@@ -131,6 +201,11 @@ impl<'a> PreviewFrame<'a> {
             visual_offset_from_block(text, view_offset.anchor, position, &text_fmt, &annotations).0
         };
         let anchor_row = visual_position(view_offset.anchor).row as isize;
+        let abs_anchor_row =
+            visual_offset_from_block(text, 0, view_offset.anchor, &text_fmt, &annotations)
+                .0
+                .row;
+        let viewport_top_row = abs_anchor_row + view_offset.vertical_offset;
 
         let mut layouts: Vec<PreviewLayout> = document
             .presentations(active)
@@ -229,6 +304,7 @@ impl<'a> PreviewFrame<'a> {
                     self.session,
                     &self.buffer,
                     row,
+                    viewport_top_row + row,
                     &layouts,
                     self.cell_height_px,
                 )?,
@@ -263,7 +339,13 @@ impl<'a> PreviewFrame<'a> {
                 continue;
             }
             if row < replace_start {
-                self.push_rows(&mut children, row, replace_start, &inline_nodes);
+                self.push_rows(
+                    &mut children,
+                    row,
+                    replace_start,
+                    viewport_top_row,
+                    &inline_nodes,
+                )?;
                 consumed_px += (replace_start - row) as f64 * self.cell_height_px;
             }
             let preview_height_px = layout.rendered.intrinsic_height_px.ceil().max(1.0) as f64;
@@ -282,7 +364,13 @@ impl<'a> PreviewFrame<'a> {
                 ((row_budget_px - consumed_px) / self.cell_height_px).floor() as usize;
             let fill_end = row.saturating_add(remaining_rows).min(self.main_height);
             if row < fill_end {
-                self.push_rows(&mut children, row, fill_end, &inline_nodes);
+                self.push_rows(
+                    &mut children,
+                    row,
+                    fill_end,
+                    viewport_top_row,
+                    &inline_nodes,
+                )?;
             }
         }
 
@@ -292,26 +380,42 @@ impl<'a> PreviewFrame<'a> {
                 .main(
                     ui::col().child(
                         ui::col()
+                            .key("content")
                             .gap(ui::Gap::None)
                             .min(Bound::h(Extent::Fraction(1.0)))
                             .grow(1.0)
                             .children(children),
                     ),
                 )
-                .layer(
-                    ui::col().child(
-                        ui::col()
-                            .role("gulix-status")
-                            .min(Bound::h(Extent::Fraction(1.0)))
-                            .justify(ui::Justify::End)
-                            .children(
-                                self.rows[self.main_height..]
-                                    .iter()
-                                    .map(|row| Node::from(ui::ansi(row.clone()).cols(self.columns)))
-                                    .chain(std::iter::once(Node::from(
-                                        ui::spacer().min(Bound::h(Extent::Lines(1.0))),
-                                    ))),
-                            ),
+                .dock(
+                    ui::col().role("gulix-dock").children(
+                        self.rows[self.main_height..]
+                            .iter()
+                            .map(|row| {
+                                Node::from(
+                                    ui::ansi(row.clone())
+                                        .cols(self.columns)
+                                        .min(Bound::wh(
+                                            Extent::Ch(self.columns as f64),
+                                            Extent::Lines(1.0),
+                                        ))
+                                        .max(Bound::wh(
+                                            Extent::Ch(self.columns as f64),
+                                            Extent::Lines(1.0),
+                                        ))
+                                        .grow(0.0)
+                                        .shrink(0.0)
+                                        .on_click(Msg::Deactivate),
+                                )
+                            })
+                            .chain(std::iter::once(Node::from(
+                                ui::col()
+                                    .min(Bound::h(Extent::Lines(1.0)))
+                                    .max(Bound::h(Extent::Lines(1.0)))
+                                    .grow(0.0)
+                                    .shrink(0.0)
+                                    .basis(ui::Basis::Content),
+                            ))),
                     ),
                 ),
         )?;
@@ -323,26 +427,78 @@ impl<'a> PreviewFrame<'a> {
         children: &mut Vec<Node<Msg>>,
         start: usize,
         end: usize,
+        viewport_top_row: usize,
         inline_nodes: &BTreeMap<usize, Node<Msg>>,
-    ) {
+    ) -> anyhow::Result<()> {
         for (row, source) in self.rows.iter().enumerate().skip(start).take(end - start) {
             if let Some(node) = inline_nodes.get(&row) {
                 children.push(node.clone());
-            } else {
+            } else if self.modal_open {
                 children.push(
                     ui::rows(vec![source.clone()])
                         .cols(self.columns)
                         .on_click(Msg::Deactivate)
                         .into(),
                 );
+            } else {
+                children.push(self.text_row_node(row, viewport_top_row + row)?);
             }
         }
+        Ok(())
+    }
+
+    fn text_row_node(&self, row: usize, abs_row: usize) -> anyhow::Result<Node<Msg>> {
+        let width = self.buffer.area.width as usize;
+        let cells = &self.buffer.content()[row * width..(row + 1) * width];
+        let children = Self::cell_nodes(cells, width, abs_row, 0)?;
+        Ok(ui::row()
+            .key(format!("line-{abs_row}"))
+            .role("gulix-line")
+            .gap(ui::Gap::None)
+            .min(Bound::h(Extent::Lines(1.0)))
+            .max(Bound::h(Extent::Lines(1.0)))
+            .grow(0.0)
+            .shrink(0.0)
+            .basis(ui::Basis::Content)
+            .children(children)
+            .into())
+    }
+
+    fn cell_nodes(
+        cells: &[Cell],
+        columns: usize,
+        abs_row: usize,
+        start_col: usize,
+    ) -> anyhow::Result<Vec<Node<Msg>>> {
+        let mut children = Vec::new();
+        let mut offset = 0;
+        while offset < columns && offset < cells.len() {
+            let cell = &cells[offset];
+            let width = cell.width().max(1);
+            let col = start_col + offset;
+            let text = AnsiWriter::row(std::slice::from_ref(cell))?;
+            children.push(
+                ui::ansi(text)
+                    .key(format!("c{col}"))
+                    .cols(width as u32)
+                    .min(Bound::w(Extent::Ch(width as f64)))
+                    .max(Bound::w(Extent::Ch(width as f64)))
+                    .grow(0.0)
+                    .shrink(0.0)
+                    .basis(ui::Basis::Content)
+                    .on_click(Msg::Click { row: abs_row, col })
+                    .into(),
+            );
+            offset += width;
+        }
+        Ok(children)
     }
 
     fn inline_row(
         session: &mut Session<Msg>,
         buffer: &Buffer,
         row: usize,
+        abs_row: usize,
         layouts: &[InlineLayout],
         cell_height_px: f64,
     ) -> anyhow::Result<Node<Msg>> {
@@ -361,6 +517,8 @@ impl<'a> PreviewFrame<'a> {
                 children.push(Self::ansi_segment(
                     &cells[column..layout.start_col],
                     layout.start_col - column,
+                    abs_row,
+                    column,
                 )?);
             }
             let blob = session.blob(
@@ -392,11 +550,18 @@ impl<'a> PreviewFrame<'a> {
             column = layout.end_col;
         }
         if column < width {
-            children.push(Self::ansi_segment(&cells[column..], width - column)?);
+            children.push(Self::ansi_segment(
+                &cells[column..],
+                width - column,
+                abs_row,
+                column,
+            )?);
         }
         let row_height_lines = row_height_px / cell_height_px;
 
         Ok(ui::row()
+            .key(format!("line-{abs_row}"))
+            .role("gulix-line")
             .gap(ui::Gap::None)
             .align(ui::Align::Baseline)
             .min(Bound::h(Extent::Lines(row_height_lines)))
@@ -405,16 +570,23 @@ impl<'a> PreviewFrame<'a> {
             .into())
     }
 
-    fn ansi_segment(cells: &[Cell], columns: usize) -> anyhow::Result<Node<Msg>> {
-        Ok(ui::rows(vec![AnsiWriter::row(cells)?])
-            .role("gulix-inline-text")
-            .cols(columns as u32)
+    fn ansi_segment(
+        cells: &[Cell],
+        columns: usize,
+        abs_row: usize,
+        start_col: usize,
+    ) -> anyhow::Result<Node<Msg>> {
+        let children = Self::cell_nodes(cells, columns, abs_row, start_col)?;
+        Ok(ui::row()
+            .key(format!("segment-{start_col}"))
+            .role("gulix-segment")
+            .gap(ui::Gap::None)
             .min(Bound::w(Extent::Ch(columns as f64)))
             .max(Bound::w(Extent::Ch(columns as f64)))
             .grow(0.0)
             .shrink(0.0)
             .basis(ui::Basis::Content)
-            .on_click(Msg::Deactivate)
+            .children(children)
             .into())
     }
 
@@ -472,6 +644,7 @@ impl<'a> PreviewFrame<'a> {
             .blob(blob)
             .w(f64::from(rendered.intrinsic_width_px).ceil().max(1.0))
             .h(height_px)
+            .max(Bound::w(Extent::Ch(inner_width as f64)))
             .grow(0.0)
             .shrink(0.0)
             .basis(ui::Basis::Content)
@@ -511,4 +684,14 @@ impl<'a> PreviewFrame<'a> {
             Ok(ui::row().child(gutter).child(image).into())
         }
     }
+}
+
+fn full_document_rows(editor: &Editor) -> Option<usize> {
+    let view = editor.tree.get(editor.tree.focus);
+    let doc = editor.document(view.doc)?;
+    let text = doc.text().slice(..);
+    let text_fmt = doc.text_format(view.inner_width(doc), None);
+    let annotations = view.text_annotations(doc, None);
+    let position = visual_offset_from_block(text, 0, text.len_chars(), &text_fmt, &annotations).0;
+    Some(position.row + 1)
 }

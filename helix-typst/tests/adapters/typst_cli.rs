@@ -2,9 +2,9 @@ use std::{path::PathBuf, sync::Arc};
 
 use helix_core::Rope;
 use helix_typst::{
-    CanvasFit, CompileRequest, DocumentPreview, FragmentId, FragmentKind, RenderContext,
-    RenderRequest, RenderedFragment, SvgProcessor, TypstCliError, TypstCliRenderer, TypstRenderer,
-    TypstSettings, UsvgProcessor, DEFAULT_SETTINGS,
+    CanvasFit, CompilationRequirements, CompileRequest, DocumentPreview, FragmentId, FragmentKind,
+    RenderContext, RenderRequest, RenderedFragment, SvgProcessor, TypstCliError, TypstCliRenderer,
+    TypstRenderer, TypstSettings, UsvgProcessor, DEFAULT_SETTINGS,
 };
 use quickcheck::{quickcheck, QuickCheck, TestResult};
 
@@ -44,6 +44,7 @@ fn request(
             available_width_px: 640.0,
             source_root,
         }),
+        requirements: CompilationRequirements::natural(),
     }
 }
 
@@ -53,6 +54,7 @@ fn measure(renderer: &TypstCliRenderer, request: &RenderRequest) -> RenderedFrag
             kind: request.kind,
             source: &request.source,
             context: &request.context,
+            requirements: request.requirements,
         })
         .expect("Typst compilation");
     let svg = UsvgProcessor::new();
@@ -60,6 +62,43 @@ fn measure(renderer: &TypstCliRenderer, request: &RenderRequest) -> RenderedFrag
         .simplify(raw.as_bytes(), &request.context.source_root)
         .expect("simplified SVG");
     svg.into_fragment(document)
+}
+
+fn relative_width_render_uses_available_measure(percent: u8) -> TestResult {
+    let root = tempfile::tempdir().expect("temporary document root");
+    std::fs::write(
+        root.path().join("figure.svg"),
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"64\" height=\"40\"><rect width=\"64\" height=\"40\"/></svg>",
+    )
+    .expect("local figure");
+    let width = 50 + percent % 50;
+    let source = format!("#figure(image(\"figure.svg\", width: {width}%), caption: [Plot])");
+    let context = RenderContext {
+        body_font_size_px: 16.0,
+        foreground_rgba: [0.0, 0.0, 0.0, 1.0],
+        available_width_px: 640.0,
+        source_root: root.path().to_path_buf(),
+    };
+    let mut document =
+        DocumentPreview::new(Rope::from(source), context.clone()).expect("relative-width figure");
+    let request = document
+        .requests(context)
+        .into_iter()
+        .next()
+        .expect("render request");
+    let rendered = request
+        .render(&renderer(), &UsvgProcessor::new())
+        .expect("relative-width render");
+
+    assert_contract(&rendered);
+    TestResult::from_bool(rendered.intrinsic_width_px > 128.0)
+}
+
+#[test]
+fn relative_width_fragments_render_at_available_measure() {
+    QuickCheck::new()
+        .tests(8)
+        .quickcheck(relative_width_render_uses_available_measure as fn(u8) -> TestResult);
 }
 
 fn ascii_text(bytes: &[u8]) -> String {
@@ -125,6 +164,7 @@ quickcheck! {
             kind: FragmentKind::InlineMath,
             source: &source,
             context: &context,
+            requirements: CompilationRequirements::natural(),
         });
 
         TestResult::from_bool(matches!(

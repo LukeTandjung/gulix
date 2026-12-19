@@ -33,7 +33,7 @@ base64 = "0.22"
 xmltree = "0.12"
 tern-sdk = "0.1.0"
 tempfile.workspace = true
-usvg = { version = "0.46", default-features = false }
+usvg = { version = "0.46", default-features = false, features = ["text", "system-fonts"] }
 typst-syntax = "0.15.1"
 vstd = "=0.0.0-2026-10-18-0147"
 getset.workspace = true

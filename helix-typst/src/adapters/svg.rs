@@ -3,19 +3,33 @@
 //! Successful fragments have well-formed SVG with finite, positive canvas dimensions
 //! matching their intrinsic dimensions. Integration tests cover these external guarantees.
 
-use std::path::PathBuf;
+use std::{
+    path::PathBuf,
+    sync::{Arc, OnceLock},
+};
 
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use xmltree::{Element, XMLNode};
 
 use crate::ports::{InkBounds, RenderedFragment, SvgProcessor};
 
-#[derive(Clone, Copy)]
-pub struct UsvgProcessor;
+static SYSTEM_FONTS: OnceLock<Arc<usvg::fontdb::Database>> = OnceLock::new();
+
+#[derive(Clone)]
+pub struct UsvgProcessor {
+    fontdb: Arc<usvg::fontdb::Database>,
+}
 
 impl UsvgProcessor {
     pub fn new() -> Self {
-        Self
+        let fontdb = SYSTEM_FONTS
+            .get_or_init(|| {
+                let mut database = usvg::fontdb::Database::new();
+                database.load_system_fonts();
+                Arc::new(database)
+            })
+            .clone();
+        Self { fontdb }
     }
 }
 
@@ -37,13 +51,37 @@ impl SvgProcessor for UsvgProcessor {
     /// Parses raw SVG with `usvg`, resolves local resources, and normalises it
     /// into a mutable XML document. The original tree remains available for bounds.
     fn simplify(&self, svg: &[u8], source_root: &PathBuf) -> Result<Self::Document, Self::Error> {
+        let original_svg =
+            Element::parse(svg).map_err(|error| SvgError::InvalidSvg(error.to_string()))?;
+        let mut original_images = Vec::new();
+        collect_image_hrefs(&original_svg, &mut original_images);
+
         let mut options = usvg::Options::default();
         options.resources_dir = Some(source_root.to_path_buf());
+        options.fontdb = self.fontdb.clone();
         let tree = usvg::Tree::from_data(svg, &options)
             .map_err(|error| SvgError::InvalidSvg(error.to_string()))?;
-        let svg = tree.to_string(&usvg::WriteOptions::default());
-        let svg = Element::parse(svg.as_bytes())
+        let serialized = tree.to_string(&write_options());
+        let mut svg = Element::parse(serialized.as_bytes())
             .map_err(|error| SvgError::InvalidSvg(error.to_string()))?;
+        let size = tree.size();
+        if svg.name == "svg" {
+            svg.attributes.insert(
+                "viewBox".into(),
+                format!("0 0 {} {}", size.width(), size.height()),
+            );
+        }
+
+        // `usvg` rewrites nested SVGs as paths. Restore the original embedded SVG
+        // sources so text stays as text and the document fits Tern's blob limit.
+        let mut serialized_images = Vec::new();
+        collect_image_nodes(&mut svg, &mut serialized_images);
+        if serialized_images.len() == original_images.len() {
+            for (element, href) in serialized_images.into_iter().zip(original_images) {
+                element.attributes.insert("href".into(), href);
+            }
+        }
+
         Ok(UsvgDocument { tree, svg })
     }
 
@@ -210,6 +248,8 @@ impl SvgProcessor for UsvgProcessor {
         }
         svg.attributes.insert("width".into(), width.to_string());
         svg.attributes.insert("height".into(), height.to_string());
+        svg.attributes
+            .insert("viewBox".into(), format!("0 0 {width} {height}"));
 
         let mut bytes = Vec::new();
         svg.write(&mut bytes)
@@ -221,5 +261,44 @@ impl SvgProcessor for UsvgProcessor {
             intrinsic_width_px: width,
             intrinsic_height_px: height,
         })
+    }
+}
+
+fn write_options() -> usvg::WriteOptions {
+    let mut options = usvg::WriteOptions::default();
+    options.indent = usvg::Indent::None;
+    options.coordinates_precision = 2;
+    options.transforms_precision = 3;
+    options
+}
+
+fn collect_image_hrefs(element: &Element, hrefs: &mut Vec<String>) {
+    for child in &element.children {
+        let XMLNode::Element(child) = child else {
+            continue;
+        };
+        if child.name == "image" {
+            if let Some(href) = child
+                .attributes
+                .get("href")
+                .or_else(|| child.attributes.get("xlink:href"))
+            {
+                hrefs.push(href.clone());
+            }
+        }
+        collect_image_hrefs(child, hrefs);
+    }
+}
+
+fn collect_image_nodes<'a>(element: &'a mut Element, images: &mut Vec<&'a mut Element>) {
+    for child in &mut element.children {
+        let XMLNode::Element(child) = child else {
+            continue;
+        };
+        if child.name == "image" {
+            images.push(child);
+        } else {
+            collect_image_nodes(child, images);
+        }
     }
 }

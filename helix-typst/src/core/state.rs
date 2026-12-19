@@ -4,6 +4,8 @@ use std::ops::Range;
 
 use vstd::prelude::*;
 
+use super::requirements::CompilationRequirements;
+
 verus! {
 
 /// Stable identity assigned by app-layer reconciliation across reparses.
@@ -30,6 +32,8 @@ pub struct Fragment {
     /// Half-open character offsets into the authoritative Helix buffer.
     pub range: Range<usize>,
     pub kind: FragmentKind,
+    /// Compilation facts classified from the fragment source.
+    pub requirements: CompilationRequirements,
 }
 
 #[derive(Debug, PartialEq, Eq)]

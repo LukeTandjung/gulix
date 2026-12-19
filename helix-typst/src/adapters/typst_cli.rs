@@ -1,11 +1,15 @@
 //! Typst CLI implementation of the compilation port.
 //!
-//! It owns settings, font extraction, source preparation, process invocation,
-//! temporary files, and CLI diagnostics. SVG processing belongs to the SVG adapter.
+//! It owns settings, font extraction, emitting planned Typst source, process
+//! invocation, temporary files, and CLI diagnostics. SVG processing belongs to
+//! the SVG adapter.
 
-use std::{borrow::Cow, path::PathBuf};
+use std::path::PathBuf;
 
-use crate::ports::{CompileRequest, TypstRenderer, TypstSettings};
+use crate::{
+    core::{CompilationPlan, ConstructRule, PageWidth, Planner, PlannerSettings},
+    ports::{CompileRequest, TypstRenderer, TypstSettings},
+};
 
 /// Gulix bundles Inter Math for equations and IBM Plex Mono for text in
 /// code blocks, tables, and captions. Both families are OFL-licensed.
@@ -71,6 +75,17 @@ impl TypstCliRenderer {
             block_margin_pt: DEFAULT_SETTINGS.block_margin_pt,
         }
     }
+
+    fn planner_settings(&self) -> PlannerSettings<'_> {
+        PlannerSettings {
+            math_font: &self.math_font,
+            body_font: &self.body_font,
+            math_font_scale: self.math_font_scale,
+            construct_rules: self.construct_rules,
+            inline_margin_pt: self.inline_margin_pt,
+            block_margin_pt: self.block_margin_pt,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -121,53 +136,9 @@ impl TypstRenderer for TypstCliRenderer {
             .as_ref()
             .ok_or(TypstCliError::SettingsNotLoaded)?;
         let context = request.context;
-        let rgba = &context.foreground_rgba;
-        let foreground = format!(
-            "rgb({}%, {}%, {}%, {}%)",
-            rgba[0] * 100.0,
-            rgba[1] * 100.0,
-            rgba[2] * 100.0,
-            rgba[3] * 100.0,
-        );
-        let math_rule = format!(
-            "#show math.equation: set text(font: \"{}\")\n",
-            self.math_font
-        );
-        let raw_rule = format!("#show raw: set text(font: \"{}\")\n", self.body_font);
-        let (rules, font_scale): (Cow<'static, str>, f32) = match request.kind {
-            crate::FragmentKind::InlineMath | crate::FragmentKind::DisplayMath => (
-                if self.construct_rules {
-                    math_rule
-                } else {
-                    String::new()
-                }
-                .into(),
-                self.math_font_scale,
-            ),
-            crate::FragmentKind::CodeBlock => (
-                if self.construct_rules {
-                    raw_rule
-                } else {
-                    String::new()
-                }
-                .into(),
-                1.0,
-            ),
-            crate::FragmentKind::Table => {
-                (format!("#set table(stroke: {foreground})\n").into(), 1.0)
-            }
-            crate::FragmentKind::Image | crate::FragmentKind::Figure => ("".into(), 1.0),
-        };
-        let font_size_pt = (context.body_font_size_px * 0.75 * font_scale * 10.0).round() / 10.0;
-        let margin_pt = if request.kind == crate::FragmentKind::InlineMath {
-            self.inline_margin_pt
-        } else {
-            self.block_margin_pt
-        };
-        let source = format!(
-            "#set page(width: auto, height: auto, margin: {margin_pt}pt, fill: none)\n#set text(font: \"{}\", size: {font_size_pt}pt, fill: {foreground})\n{rules}{}\n",
-            self.body_font, request.source
-        );
+        let settings = self.planner_settings();
+        let plan = Planner::new(context, settings).plan(request.kind, &request.requirements);
+        let source = assemble_source(&plan, request.source);
 
         let root = &context.source_root;
         let input = tempfile::Builder::new()
@@ -206,3 +177,36 @@ impl TypstRenderer for TypstCliRenderer {
 }
 
 // Helix/Tinymist presents source diagnostics; this adapter creates no preview-specific UI.
+
+fn assemble_source(plan: &CompilationPlan<'_>, fragment: &str) -> String {
+    let foreground = rgba_percent(plan.foreground_rgba);
+    let page_width = match plan.page_width {
+        PageWidth::Auto => "auto".to_owned(),
+        PageWidth::Points(points) => format!("{points:.2}pt"),
+    };
+    let rules = match plan.construct {
+        ConstructRule::None => String::new(),
+        ConstructRule::MathFont(font) => {
+            format!("#show math.equation: set text(font: \"{font}\")\n")
+        }
+        ConstructRule::RawFont(font) => format!("#show raw: set text(font: \"{font}\")\n"),
+        ConstructRule::TableStroke(stroke) => {
+            format!("#set table(stroke: {})\n", rgba_percent(stroke))
+        }
+    };
+
+    format!(
+        "#set page(width: {page_width}, height: auto, margin: {}pt, fill: none)\n#set text(font: \"{}\", size: {}pt, fill: {foreground})\n{rules}{fragment}\n",
+        plan.margin_pt, plan.body_font, plan.font_size_pt
+    )
+}
+
+fn rgba_percent(rgba: [f32; 4]) -> String {
+    format!(
+        "rgb({}%, {}%, {}%, {}%)",
+        rgba[0] * 100.0,
+        rgba[1] * 100.0,
+        rgba[2] * 100.0,
+        rgba[3] * 100.0,
+    )
+}

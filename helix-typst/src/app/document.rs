@@ -10,7 +10,7 @@ use helix_core::{Rope, RopeSlice};
 
 use crate::{
     app::{
-        discovery::{discover_fragments, reconcile_fragments},
+        classification::discover_fragments, discovery::reconcile_fragments,
         render_request::RenderRequest,
     },
     core::{Fragment, FragmentId, FragmentKind, InvalidFragments, PreviewState, RenderContext},
@@ -92,6 +92,7 @@ impl DocumentPreview {
                         source,
                         context: self.context.clone(),
                         canvas_fit,
+                        requirements: fragment.requirements,
                     }
                 });
             if current.is_some_and(|request| request == artifact.request) {
@@ -133,6 +134,7 @@ impl DocumentPreview {
                         source,
                         context: self.context.clone(),
                         canvas_fit,
+                        requirements: fragment.requirements,
                     }
                 })
             else {
@@ -173,6 +175,7 @@ impl DocumentPreview {
                     source,
                     context: self.context.clone(),
                     canvas_fit,
+                    requirements: fragment.requirements,
                 }
             })
         else {
