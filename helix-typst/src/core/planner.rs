@@ -4,7 +4,9 @@
 //! settings are explicit inputs; this module performs no I/O and knows no Typst
 //! parser or process types.
 
-use crate::core::{CompilationRequirements, FragmentKind, RenderContext, WidthRequirement};
+use crate::core::{
+    ensure_contrast, CompilationRequirements, FragmentKind, RenderContext, WidthRequirement,
+};
 
 /// Settings consumed by compilation planning.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -24,6 +26,12 @@ pub enum PageWidth {
     Points(f32),
 }
 
+/// Background fill for the temporary Typst page.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PageFill {
+    Transparent,
+}
+
 /// Construct-specific Typst rule selected during planning.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ConstructRule<'a> {
@@ -37,6 +45,7 @@ pub enum ConstructRule<'a> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CompilationPlan<'a> {
     pub page_width: PageWidth,
+    pub page_fill: PageFill,
     pub margin_pt: f32,
     pub body_font: &'a str,
     pub font_size_pt: f32,
@@ -103,7 +112,7 @@ impl<'a> Planner<'a> {
             requirements,
             1.0,
             self.settings.block_margin_pt,
-            ConstructRule::TableStroke(self.context.foreground_rgba),
+            ConstructRule::TableStroke(self.text_rgba()),
         )
     }
 
@@ -137,12 +146,17 @@ impl<'a> Planner<'a> {
 
         CompilationPlan {
             page_width: self.page_width(requirements),
+            page_fill: PageFill::Transparent,
             margin_pt,
             body_font: self.settings.body_font,
             font_size_pt,
-            foreground_rgba: self.context.foreground_rgba,
+            foreground_rgba: self.text_rgba(),
             construct,
         }
+    }
+
+    fn text_rgba(&self) -> [f32; 4] {
+        ensure_contrast(self.context.foreground_rgba, self.context.background_rgba)
     }
 
     fn page_width(&self, requirements: &CompilationRequirements) -> PageWidth {

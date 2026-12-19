@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="160" viewBox="0 0 480 160" font-family="Arial, Helvetica, sans-serif">
+  <rect x="0" y="0" width="480" height="160" fill="#ffffff"/>
+  <rect x="24" y="30" width="190" height="80" rx="10" fill="#f3f4f6" stroke="#4b5563" stroke-width="2"/>
+  <text x="119" y="65" text-anchor="middle" font-size="20" font-weight="bold" fill="#111827">Typst fragment</text>
+  <text x="119" y="90" text-anchor="middle" font-size="15" fill="#4b5563">caption text</text>
+  <rect x="266" y="30" width="190" height="80" rx="10" fill="#f3f4f6" stroke="#4b5563" stroke-width="2"/>
+  <text x="361" y="65" text-anchor="middle" font-size="20" font-weight="bold" fill="#111827">Embedded SVG</text>
+  <text x="361" y="90" text-anchor="middle" font-size="15" fill="#4b5563">preprocessed</text>
+  <line x1="214" y1="70" x2="266" y2="70" stroke="#374151" stroke-width="2.2"/>
+</svg>

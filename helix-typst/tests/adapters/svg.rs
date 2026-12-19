@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
-use helix_typst::{RenderedFragment, SvgProcessor, UsvgProcessor};
+use helix_typst::{RenderedFragment, SvgProcessor, SvgTheme, UsvgProcessor};
 use quickcheck::{quickcheck, TestResult};
 
 fn assert_contract(processor: &UsvgProcessor, rendered: &RenderedFragment) {
@@ -47,7 +47,7 @@ quickcheck! {
             .simplify(source.as_bytes(), &PathBuf::from("."))
             .expect("generated SVG must parse");
         let document = processor
-            .expand_images(document)
+            .expand_images(document, SvgTheme::from_background([1.0, 1.0, 1.0, 1.0]))
             .expect("generated vector images must expand");
         let rendered = processor.into_fragment(document);
         assert_contract(&processor, &rendered);
@@ -104,5 +104,39 @@ quickcheck! {
             rendered.svg,
         );
         TestResult::passed()
+    }
+
+    fn svg_images_follow_theme_polarity(
+        dark: bool,
+        width: u8,
+        height: u8
+    ) -> TestResult {
+        let processor = UsvgProcessor::new();
+        let width = 32 + width % 64;
+        let height = 32 + height % 64;
+        let nested = format!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width}\" height=\"{height}\"><rect width=\"{width}\" height=\"{height}\" fill=\"#ffffff\"/><text x=\"8\" y=\"20\" fill=\"#101820\">Hi</text></svg>"
+        );
+        let source = format!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width}\" height=\"{height}\"><image width=\"{width}\" height=\"{height}\" href=\"data:image/svg+xml;base64,{}\"/></svg>",
+            BASE64.encode(nested),
+        );
+        let document = processor
+            .simplify(source.as_bytes(), &PathBuf::from("."))
+            .expect("generated nested SVG must parse");
+        let theme = SvgTheme::from_background(if dark {
+            [0.0, 0.0, 0.0, 1.0]
+        } else {
+            [1.0, 1.0, 1.0, 1.0]
+        });
+        let document = processor
+            .expand_images(document, theme)
+            .expect("generated nested SVG must expand");
+        let rendered = processor.into_fragment(document);
+        assert_contract(&processor, &rendered);
+        let background_removed = !rendered.svg.contains("#ffffff");
+        let text_theme_applied = rendered.svg.contains("#101820") != dark;
+
+        TestResult::from_bool(background_removed && text_theme_applied)
     }
 }

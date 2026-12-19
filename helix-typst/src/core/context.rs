@@ -14,6 +14,8 @@ pub struct RenderContext {
     /// Relative to surrounding editor text; Typst's 11pt default is not imposed here.
     pub body_font_size_px: f32,
     pub foreground_rgba: [f32; 4],
+    /// Theme background used to choose contrasting text on transparent previews.
+    pub background_rgba: [f32; 4],
     /// Available text-column measure, not an instruction to stretch intrinsic content.
     pub available_width_px: f32,
     /// Resolves only basic local images and figures within the document's trust boundary.

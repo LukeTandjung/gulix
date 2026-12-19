@@ -19,7 +19,7 @@ use helix_term::{
     ui::EditorView,
 };
 
-use crate::{RenderContext, TerminalLayout};
+use crate::{core::contrast_text_rgba, RenderContext, TerminalLayout};
 
 use super::{message::Msg, style::Style};
 
@@ -116,11 +116,8 @@ impl HelixSession {
         let caps = session.caps();
         let cell = caps.cell.unwrap_or_default();
         let cell_width = if cell.w > 0.0 { cell.w as f32 } else { 8.0 };
-        let fallback = if caps.dark {
-            [1.0, 1.0, 1.0, 1.0]
-        } else {
-            [0.0, 0.0, 0.0, 1.0]
-        };
+        let background_rgba = Style::background_rgba(&self.editor, caps.dark);
+        let fallback = contrast_text_rgba(background_rgba);
         let body_font_size_px = if cell.w > 0.0 {
             cell_width / MONOSPACE_ADVANCE_EM
         } else if cell.h > 0.0 {
@@ -138,6 +135,7 @@ impl HelixSession {
                 .fg
                 .and_then(Style::color_rgba)
                 .unwrap_or(fallback),
+            background_rgba,
             available_width_px: caps.cols.saturating_sub(8).max(1) as f32 * cell_width,
             source_root,
         }

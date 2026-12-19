@@ -3,8 +3,8 @@
 use std::path::PathBuf;
 
 use helix_typst::{
-    CompilationRequirements, ConstructRule, FragmentKind, PageWidth, Planner, PlannerSettings,
-    RenderContext, WidthRequirement,
+    CompilationRequirements, ConstructRule, FragmentKind, PageFill, PageWidth, Planner,
+    PlannerSettings, RenderContext, WidthRequirement,
 };
 use quickcheck::{quickcheck, TestResult};
 
@@ -44,6 +44,7 @@ quickcheck! {
         let context = RenderContext {
             body_font_size_px: 4.0 + f32::from(body_font_size % 40),
             foreground_rgba: [0.2, 0.4, 0.6, 1.0],
+            background_rgba: [0.0, 0.0, 0.0, 1.0],
             available_width_px: 1.0 + f32::from(available_width % 2000),
             source_root: PathBuf::from("."),
         };
@@ -74,13 +75,12 @@ quickcheck! {
     fn fragment_kind_policy_matches_settings(
         kind_selector: u8,
         construct_rules: bool,
-        math_scale: u8,
-        colour: u8
+        math_scale: u8
     ) -> TestResult {
-        let channel = f32::from(colour) / 255.0;
         let context = RenderContext {
             body_font_size_px: 16.0,
-            foreground_rgba: [channel, 1.0 - channel, channel, 1.0],
+            foreground_rgba: [1.0, 1.0, 1.0, 1.0],
+            background_rgba: [0.0, 0.0, 0.0, 1.0],
             available_width_px: 640.0,
             source_root: PathBuf::from("."),
         };
@@ -132,11 +132,47 @@ quickcheck! {
             (context.body_font_size_px * 0.75 * font_scale * 10.0).round() / 10.0;
 
         TestResult::from_bool(
-            plan.margin_pt == margin
+            plan.page_fill == PageFill::Transparent
+                && plan.margin_pt == margin
                 && plan.body_font == settings.body_font
                 && plan.font_size_pt == expected_font_size
                 && plan.foreground_rgba == context.foreground_rgba
                 && plan.construct == construct,
+        )
+    }
+
+    fn low_contrast_theme_foreground_falls_back_for_dark_and_light_themes(
+        dark: bool
+    ) -> TestResult {
+        let (background, foreground, expected) = if dark {
+            (
+                [0.05, 0.05, 0.05, 1.0],
+                [0.1, 0.1, 0.1, 1.0],
+                [1.0, 1.0, 1.0, 1.0],
+            )
+        } else {
+            (
+                [0.95, 0.95, 0.95, 1.0],
+                [0.9, 0.9, 0.9, 1.0],
+                [0.0, 0.0, 0.0, 1.0],
+            )
+        };
+        let context = RenderContext {
+            body_font_size_px: 16.0,
+            foreground_rgba: foreground,
+            background_rgba: background,
+            available_width_px: 640.0,
+            source_root: PathBuf::from("."),
+        };
+        let plan = Planner::new(&context, settings(128, true, 0, 4)).plan(
+            FragmentKind::Table,
+            &CompilationRequirements::natural(),
+        );
+
+        TestResult::from_bool(
+            plan.page_fill == PageFill::Transparent
+                && plan.foreground_rgba == expected
+                && plan.construct == ConstructRule::TableStroke(expected),
         )
     }
 }

@@ -4,7 +4,14 @@ use std::path::PathBuf;
 
 use vstd::prelude::*;
 
+use crate::core::SvgTheme;
+
 verus! {
+
+#[cfg(verus_only)]
+#[verifier::external_type_specification]
+#[verifier::external_body]
+pub struct ExSvgTheme(pub crate::core::SvgTheme);
 
 /// Canvas policy the app picks per construct.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,7 +51,11 @@ pub trait SvgProcessor: Sync {
         source_root: &PathBuf,
     ) -> Result<Self::Document, Self::Error>;
 
-    fn expand_images(&self, document: Self::Document) -> Result<Self::Document, Self::Error>;
+    fn expand_images(
+        &self,
+        document: Self::Document,
+        theme: SvgTheme,
+    ) -> Result<Self::Document, Self::Error>;
 
     fn ink_bounds(&self, document: &Self::Document) -> Option<InkBounds>;
 

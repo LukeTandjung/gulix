@@ -7,7 +7,7 @@
 use std::path::PathBuf;
 
 use crate::{
-    core::{CompilationPlan, ConstructRule, PageWidth, Planner, PlannerSettings},
+    core::{CompilationPlan, ConstructRule, PageFill, PageWidth, Planner, PlannerSettings},
     ports::{CompileRequest, TypstRenderer, TypstSettings},
 };
 
@@ -183,6 +183,9 @@ impl TypstRenderer for TypstCliRenderer {
 
 fn assemble_source(plan: &CompilationPlan<'_>, fragment: &str) -> String {
     let foreground = rgba_percent(plan.foreground_rgba);
+    let page_fill = match plan.page_fill {
+        PageFill::Transparent => "none",
+    };
     let page_width = match plan.page_width {
         PageWidth::Auto => "auto".to_owned(),
         PageWidth::Points(points) => format!("{points:.2}pt"),
@@ -199,7 +202,7 @@ fn assemble_source(plan: &CompilationPlan<'_>, fragment: &str) -> String {
     };
 
     format!(
-        "#set page(width: {page_width}, height: auto, margin: {}pt, fill: none)\n#set text(font: \"{}\", size: {}pt, fill: {foreground})\n{rules}{fragment}\n",
+        "#set page(width: {page_width}, height: auto, margin: {}pt, fill: {page_fill})\n#set text(font: \"{}\", size: {}pt, fill: {foreground})\n{rules}{fragment}\n",
         plan.margin_pt, plan.body_font, plan.font_size_pt
     )
 }

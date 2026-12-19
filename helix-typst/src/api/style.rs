@@ -23,8 +23,8 @@ impl Style {
         }
     }
 
-    pub fn background_css(editor: &Editor, dark: bool) -> String {
-        let rgba = editor
+    pub fn background_rgba(editor: &Editor, dark: bool) -> [f32; 4] {
+        editor
             .theme
             .get("ui.background")
             .bg
@@ -33,7 +33,11 @@ impl Style {
                 [0.0, 0.0, 0.0, 1.0]
             } else {
                 [1.0, 1.0, 1.0, 1.0]
-            });
+            })
+    }
+
+    pub fn background_css(editor: &Editor, dark: bool) -> String {
+        let rgba = Self::background_rgba(editor, dark);
         format!(
             "#{:02x}{:02x}{:02x}",
             (rgba[0] * 255.0).round() as u8,

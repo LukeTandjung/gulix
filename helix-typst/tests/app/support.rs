@@ -11,6 +11,7 @@ pub fn context() -> RenderContext {
     RenderContext {
         body_font_size_px: 16.0,
         foreground_rgba: [0.25, 0.5, 0.75, 1.0],
+        background_rgba: [1.0, 1.0, 1.0, 1.0],
         available_width_px: 640.0,
         source_root: PathBuf::from("."),
     }

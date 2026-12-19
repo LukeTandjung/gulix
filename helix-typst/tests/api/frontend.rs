@@ -12,6 +12,7 @@ fn preview_document(session: &HelixSession) -> DocumentPreview {
     let context = RenderContext {
         body_font_size_px: 16.0,
         foreground_rgba: [0.0, 0.0, 0.0, 1.0],
+        background_rgba: [1.0, 1.0, 1.0, 1.0],
         available_width_px: 640.0,
         source_root: std::path::PathBuf::from("."),
     };

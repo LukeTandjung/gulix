@@ -19,6 +19,7 @@ fn context(root: &std::path::Path) -> RenderContext {
     RenderContext {
         body_font_size_px: 16.0,
         foreground_rgba: [0.0, 0.0, 0.0, 1.0],
+        background_rgba: [1.0, 1.0, 1.0, 1.0],
         available_width_px: 640.0,
         source_root: root.to_path_buf(),
     }
