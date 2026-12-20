@@ -1,14 +1,16 @@
 use std::{path::Path, path::PathBuf, sync::Arc};
 
 use arc_swap::{access::Map, ArcSwap};
-use helix_core::{syntax, Rope, Selection, Transaction};
+use futures_util::{FutureExt, StreamExt};
+use helix_core::{diagnostic::Severity, syntax, Rope, Selection, Transaction};
 use helix_loader::workspace_trust::WorkspaceTrust;
+use helix_lsp::LspProgressMap;
 use helix_view::{
     document::Mode,
     editor::{Action, BufferLine, Editor, GutterType},
     graphics::{Color, Modifier, Rect},
     input::{Event, KeyCode, KeyEvent, KeyModifiers},
-    theme,
+    theme, Document, DocumentId, Theme as HelixTheme,
 };
 use tern_sdk::{wire::Edit, Key};
 use tui::buffer::Buffer;
@@ -24,14 +26,40 @@ use helix_term::{
 use crate::{
     adapters::ansi::{apply_cursor, AnsiWriter},
     core::{SyntaxToken, TerminalLayout, Theme},
-    ports::{EditorContent, EditorHost, EditorSnapshot, SnapshotMain},
+    ports::{
+        DiagnosticSeverity, EditorContent, EditorDiagnostic, EditorHighlight, EditorHost,
+        EditorSnapshot, HighlightStyle, SnapshotMain,
+    },
 };
+
+/// Cached syntax highlights for the active document revision and theme.
+struct HighlightCache {
+    document_id: DocumentId,
+    document_version: i32,
+    theme_name: String,
+    language_id: Option<String>,
+    highlights: Arc<[EditorHighlight]>,
+}
+
+impl HighlightCache {
+    fn matches(&self, document: &Document, theme: &HelixTheme) -> bool {
+        self.document_id == document.id()
+            && self.document_version == document.version()
+            && self.theme_name == theme.name()
+            && self.language_id.as_deref()
+                == document
+                    .language_config()
+                    .map(|configuration| configuration.language_id.as_str())
+    }
+}
 
 /// Helix state shared by session setup, input dispatch, and frame rendering.
 pub struct HelixSession {
     editor: Editor,
     input: Compositor,
     jobs: Jobs,
+    lsp_progress: LspProgressMap,
+    highlight_cache: Option<HighlightCache>,
     source_root: PathBuf,
 }
 
@@ -72,6 +100,10 @@ impl HelixSession {
         );
         editor.set_theme(selected_theme)?;
 
+        // Jobs must exist before opening the file because language server
+        // startup depends on the global job queue.
+        let jobs = Jobs::new();
+
         match path {
             Some(path) => {
                 editor.open(path, Action::VerticalSplit)?;
@@ -95,7 +127,9 @@ impl HelixSession {
         Ok(Self {
             editor,
             input,
-            jobs: Jobs::new(),
+            jobs,
+            lsp_progress: LspProgressMap::new(),
+            highlight_cache: None,
             source_root,
         })
     }
@@ -200,7 +234,8 @@ impl HelixSession {
             });
         }
 
-        let (text, selection, gutter_labels, gutter_width, parent_width) = {
+        let loader = self.editor.syn_loader.load();
+        let (text, selection, gutter_labels, gutter_width, parent_width, diagnostics, highlights) = {
             let view = self.editor.tree.get(self.editor.tree.focus);
             let doc = self
                 .editor
@@ -223,7 +258,47 @@ impl HelixSession {
                 GutterType::LineNumbers.style(&self.editor, doc, view, &self.editor.theme, true);
             let gutter_labels =
                 build_gutter_labels(line_count, gutter_width, linenr_trailing, &mut line_numbers);
-            (text, selection, gutter_labels, gutter_width, parent_width)
+            let diagnostics: Vec<EditorDiagnostic> = doc
+                .diagnostics()
+                .iter()
+                .map(|diagnostic| EditorDiagnostic {
+                    range: diagnostic.range.start..diagnostic.range.end,
+                    severity: match diagnostic.severity() {
+                        Severity::Error => DiagnosticSeverity::Error,
+                        Severity::Warning => DiagnosticSeverity::Warning,
+                        Severity::Info => DiagnosticSeverity::Info,
+                        Severity::Hint => DiagnosticSeverity::Hint,
+                    },
+                })
+                .collect();
+            let highlights = match self.highlight_cache.as_ref() {
+                Some(cache) if cache.matches(doc, &self.editor.theme) => {
+                    Arc::clone(&cache.highlights)
+                }
+                _ => {
+                    let highlights: Arc<[EditorHighlight]> =
+                        document_highlights(doc, &self.editor.theme, &loader).into();
+                    self.highlight_cache = Some(HighlightCache {
+                        document_id: doc.id(),
+                        document_version: doc.version(),
+                        theme_name: self.editor.theme.name().to_string(),
+                        language_id: doc
+                            .language_config()
+                            .map(|configuration| configuration.language_id.clone()),
+                        highlights: Arc::clone(&highlights),
+                    });
+                    highlights
+                }
+            };
+            (
+                text,
+                selection,
+                gutter_labels,
+                gutter_width,
+                parent_width,
+                diagnostics,
+                highlights,
+            )
         };
 
         Ok(EditorSnapshot {
@@ -236,6 +311,8 @@ impl HelixSession {
                 gutter_width,
                 parent_width,
                 main_height,
+                diagnostics,
+                highlights,
             }),
         })
     }
@@ -346,14 +423,53 @@ impl EditorHost for HelixSession {
 
     fn handle_callbacks(&mut self) -> bool {
         let mut changed = false;
-        while let Ok(callback) = self.jobs.callbacks.try_recv() {
-            changed = true;
-            if let Some(job) =
-                self.jobs
-                    .handle_callback(&mut self.editor, &mut self.input, Ok(Some(callback)))
-            {
-                self.jobs.add(job);
+        loop {
+            let mut progressed = false;
+
+            while let Ok(callback) = self.jobs.callbacks.try_recv() {
+                progressed = true;
+                if let Some(job) =
+                    self.jobs
+                        .handle_callback(&mut self.editor, &mut self.input, Ok(Some(callback)))
+                {
+                    self.jobs.add(job);
+                }
             }
+
+            while let Some((server_id, call)) = self
+                .editor
+                .language_servers
+                .incoming
+                .next()
+                .now_or_never()
+                .flatten()
+            {
+                progressed = true;
+                helix_lsp::block_on(helix_term::lsp_messages::handle_language_server_message(
+                    &mut self.editor,
+                    &mut self.input,
+                    &mut self.jobs,
+                    &mut self.lsp_progress,
+                    call,
+                    server_id,
+                ));
+            }
+
+            if !progressed {
+                break;
+            }
+            changed = true;
+        }
+
+        while let Ok(message) = self.jobs.status_messages.try_recv() {
+            changed = true;
+            let severity = match message.severity {
+                helix_event::status::Severity::Hint => Severity::Hint,
+                helix_event::status::Severity::Info => Severity::Info,
+                helix_event::status::Severity::Warning => Severity::Warning,
+                helix_event::status::Severity::Error => Severity::Error,
+            };
+            self.editor.status_msg = Some((message.message, severity));
         }
 
         changed
@@ -442,8 +558,17 @@ fn editor_theme(editor: &Editor, dark: bool) -> Theme {
     let (selection_primary, selection) =
         Theme::resolve_selections(selection_primary, selection, dark);
     let comment = theme_fg(editor, &["comment"], gutter);
+    let markup_italic_fg = editor
+        .theme
+        .try_get("markup.italic")
+        .and_then(|style| style.fg.and_then(color_rgba));
+    let markup_bold_fg = editor
+        .theme
+        .try_get("markup.bold")
+        .and_then(|style| style.fg.and_then(color_rgba));
 
     let syntax = [
+        (SyntaxToken::Plain, text),
         (SyntaxToken::Comment, comment),
         (
             SyntaxToken::Doc,
@@ -517,6 +642,11 @@ fn editor_theme(editor: &Editor, dark: bool) -> Theme {
             SyntaxToken::Deleted,
             theme_fg(editor, &["diff.minus"], rgba(0xf2, 0x2c, 0x86)),
         ),
+        (
+            SyntaxToken::Quote,
+            theme_fg(editor, &["markup.quote"], text),
+        ),
+        (SyntaxToken::List, theme_fg(editor, &["markup.list"], text)),
     ];
 
     Theme {
@@ -531,6 +661,32 @@ fn editor_theme(editor: &Editor, dark: bool) -> Theme {
         selection_primary,
         selection,
         syntax,
+        markup_italic_fg,
+        markup_bold_fg,
+        diagnostic_error: diagnostic_color(
+            editor,
+            "diagnostic.error",
+            &["error"],
+            rgba(0xe8, 0x24, 0x24),
+        ),
+        diagnostic_warning: diagnostic_color(
+            editor,
+            "diagnostic.warning",
+            &["warning"],
+            rgba(0xff, 0x9e, 0x3b),
+        ),
+        diagnostic_info: diagnostic_color(
+            editor,
+            "diagnostic.info",
+            &["info"],
+            rgba(0x65, 0x85, 0x94),
+        ),
+        diagnostic_hint: diagnostic_color(
+            editor,
+            "diagnostic.hint",
+            &["hint"],
+            rgba(0x6a, 0x95, 0x89),
+        ),
     }
 }
 
@@ -587,6 +743,159 @@ fn theme_bg(editor: &Editor, scopes: &[&str]) -> Option<[f32; 4]> {
     scopes
         .iter()
         .find_map(|scope| editor.theme.get(scope).bg.and_then(color_rgba))
+}
+
+fn diagnostic_color(
+    editor: &Editor,
+    diagnostic_scope: &str,
+    fallback_scopes: &[&str],
+    fallback: [f32; 4],
+) -> [f32; 4] {
+    editor
+        .theme
+        .try_get(diagnostic_scope)
+        .and_then(|style| style.underline_color.or(style.fg))
+        .and_then(color_rgba)
+        .unwrap_or_else(|| theme_fg(editor, fallback_scopes, fallback))
+}
+
+/// Collects non-overlapping tree-sitter syntax spans for one document revision.
+fn document_highlights(
+    document: &Document,
+    theme: &HelixTheme,
+    loader: &syntax::Loader,
+) -> Vec<EditorHighlight> {
+    let Some(syntax) = document.syntax() else {
+        return Vec::new();
+    };
+
+    let text = document.text().slice(..);
+    let len_bytes = text.len_bytes() as u32;
+    if len_bytes == 0 {
+        return Vec::new();
+    }
+
+    let mut highlighter = syntax.highlighter(text, loader, 0..len_bytes);
+    let mut stack: Vec<syntax::Highlight> = Vec::new();
+    let mut current = HighlightStyle::default();
+    let mut span_start = 0u32;
+    let mut highlights = Vec::new();
+
+    loop {
+        let next = highlighter.next_event_offset();
+        if next == u32::MAX {
+            break;
+        }
+
+        let next = next.min(len_bytes);
+        if next > span_start {
+            push_highlight_span(&mut highlights, text, span_start..next, current);
+            span_start = next;
+        }
+
+        let (event, active) = highlighter.advance();
+        if matches!(event, syntax::HighlightEvent::Refresh) {
+            stack.clear();
+        }
+        stack.extend(active);
+        current = resolved_highlight_style(&stack, theme);
+
+        if span_start >= len_bytes {
+            break;
+        }
+    }
+
+    if span_start < len_bytes {
+        push_highlight_span(&mut highlights, text, span_start..len_bytes, current);
+    }
+
+    highlights
+}
+
+fn push_highlight_span(
+    spans: &mut Vec<EditorHighlight>,
+    text: helix_core::RopeSlice<'_>,
+    byte_range: std::ops::Range<u32>,
+    style: HighlightStyle,
+) {
+    if style == HighlightStyle::default() {
+        return;
+    }
+
+    let start = text.byte_to_char(byte_range.start as usize);
+    let end = text.byte_to_char(byte_range.end as usize);
+    if start >= end {
+        return;
+    }
+
+    spans.push(EditorHighlight {
+        range: start..end,
+        style,
+    });
+}
+
+fn resolved_highlight_style(stack: &[syntax::Highlight], theme: &HelixTheme) -> HighlightStyle {
+    let mut style = HighlightStyle::default();
+
+    for highlight in stack {
+        let scope = theme.scope(*highlight);
+        let highlight_style = theme.highlight(*highlight);
+        let mut parts = scope.split('.');
+        let syntax = match parts.next() {
+            Some("markup") => match parts.next() {
+                Some("quote") => Some(SyntaxToken::Quote),
+                Some("heading") => Some(SyntaxToken::Heading),
+                Some("list") => Some(SyntaxToken::List),
+                Some("raw") => Some(SyntaxToken::String),
+                Some("link") => Some(SyntaxToken::Link),
+                _ => None,
+            },
+            Some("comment") => Some(SyntaxToken::Comment),
+            Some("keyword") => Some(SyntaxToken::Keyword),
+            Some("operator") => Some(SyntaxToken::Operator),
+            Some("function") => Some(SyntaxToken::Function),
+            Some("macro") => Some(SyntaxToken::Macro),
+            Some("variable") => Some(SyntaxToken::Variable),
+            Some("property") | Some("attribute") => Some(SyntaxToken::Property),
+            Some("string") => Some(SyntaxToken::String),
+            Some("constant") => match parts.next() {
+                Some("character") => match parts.next() {
+                    Some("escape") => Some(SyntaxToken::Escape),
+                    _ => Some(SyntaxToken::Constant),
+                },
+                Some("numeric") => Some(SyntaxToken::Number),
+                _ => Some(SyntaxToken::Constant),
+            },
+            Some("special") => Some(SyntaxToken::Constant),
+            Some("type") | Some("constructor") | Some("namespace") => Some(SyntaxToken::Type),
+            Some("tag") | Some("label") => Some(SyntaxToken::Tag),
+            Some("punctuation") => Some(SyntaxToken::Punctuation),
+            Some("diff") => match parts.next() {
+                Some("plus") => Some(SyntaxToken::Inserted),
+                Some("minus") => Some(SyntaxToken::Deleted),
+                _ => None,
+            },
+            _ => None,
+        };
+
+        if let Some(syntax) = syntax {
+            style.syntax = syntax;
+        }
+        if highlight_style.add_modifier.contains(Modifier::ITALIC) {
+            style.text_style = style.text_style.with_italic(true);
+        }
+        if highlight_style.sub_modifier.contains(Modifier::ITALIC) {
+            style.text_style = style.text_style.with_italic(false);
+        }
+        if highlight_style.add_modifier.contains(Modifier::BOLD) {
+            style.text_style = style.text_style.with_bold(true);
+        }
+        if highlight_style.sub_modifier.contains(Modifier::BOLD) {
+            style.text_style = style.text_style.with_bold(false);
+        }
+    }
+
+    style
 }
 
 fn cursor_scope(

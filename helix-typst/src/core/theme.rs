@@ -5,8 +5,10 @@ const BLACK: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 const MIN_TEXT_CONTRAST_RATIO: f32 = 4.5;
 
 /// Syntax token categories mapped from Helix theme scopes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SyntaxToken {
+    #[default]
+    Plain,
     Comment,
     Doc,
     Keyword,
@@ -26,6 +28,8 @@ pub enum SyntaxToken {
     Punctuation,
     Inserted,
     Deleted,
+    Quote,
+    List,
 }
 
 /// Resolved theme used for the editor surface, previews, and embedded SVG artwork.
@@ -41,7 +45,13 @@ pub struct Theme {
     pub cursor_secondary_bg: [f32; 4],
     pub selection_primary: [f32; 4],
     pub selection: [f32; 4],
-    pub syntax: [(SyntaxToken, [f32; 4]); 19],
+    pub syntax: [(SyntaxToken, [f32; 4]); 22],
+    pub markup_italic_fg: Option<[f32; 4]>,
+    pub markup_bold_fg: Option<[f32; 4]>,
+    pub diagnostic_error: [f32; 4],
+    pub diagnostic_warning: [f32; 4],
+    pub diagnostic_info: [f32; 4],
+    pub diagnostic_hint: [f32; 4],
 }
 
 impl Theme {

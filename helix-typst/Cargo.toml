@@ -23,6 +23,8 @@ helix-term = { path = "../helix-term" }
 helix-core = { path = "../helix-core" }
 helix-view = { path = "../helix-view" }
 helix-loader = { path = "../helix-loader" }
+helix-event = { path = "../helix-event" }
+helix-lsp = { path = "../helix-lsp" }
 
 anyhow = "1"
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "io-util", "io-std", "time", "process", "macros", "fs", "parking_lot"] }
@@ -30,6 +32,7 @@ tui = { path = "../helix-tui", package = "helix-tui", default-features = false, 
 crossterm = { version = "0.28", features = ["event-stream"] }
 arc-swap.workspace = true
 base64 = "0.22"
+futures-util.workspace = true
 xmltree = "0.12"
 tern-sdk = "0.1.0"
 tempfile.workspace = true

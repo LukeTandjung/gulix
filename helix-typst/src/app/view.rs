@@ -10,8 +10,11 @@ use helix_view::document::Mode;
 use tern_sdk::ui::{self, Bound, Decor, Extent, Node, View};
 
 use crate::{
-    core::{CaretShape, FragmentId, FragmentKind, Msg},
-    ports::{EditorContent, EditorSnapshot, RenderedFragment, SnapshotMain, SurfaceCapabilities},
+    core::{CaretShape, FragmentId, FragmentKind, Msg, SyntaxToken},
+    ports::{
+        DiagnosticSeverity, EditorContent, EditorDiagnostic, EditorHighlight, EditorSnapshot,
+        RenderedFragment, SnapshotMain, SurfaceCapabilities, TextStyle,
+    },
 };
 
 use super::document::{DocumentPreview, Presentation};
@@ -217,6 +220,8 @@ struct ViewBuilder<'a> {
     caret: CaretShape,
     mode: Mode,
     previews: Vec<Option<Preview>>,
+    diagnostics: &'a [EditorDiagnostic],
+    highlights: &'a [EditorHighlight],
     rows: Vec<Node<Msg>>,
     segments: Vec<EditorSegmentInfo>,
     cursor_node: Option<String>,
@@ -250,6 +255,8 @@ fn build_view(
         caret,
         mode,
         previews: slots,
+        diagnostics: &content.diagnostics,
+        highlights: content.highlights.as_ref(),
         rows: Vec::new(),
         segments: Vec::new(),
         cursor_node: None,
@@ -425,16 +432,43 @@ impl ViewBuilder<'_> {
             - self.text.char_to_utf16_cu(start_char);
         let index = self.segments.len();
         let utf16_len: usize = text.chars().map(char::len_utf16).sum();
-        let decor: Vec<Decor> = self
-            .selection_spans(start_char, start_char + content_len)
-            .into_iter()
-            .map(|span| Decor {
-                from: span.from,
-                to: span.to,
-                s: selection_token(span.kind).to_string(),
+        let end_char = start_char + content_len;
+        let mut decor = Vec::new();
+        for highlight in self.highlights {
+            let Some((from, to)) = self.local_range(start_char, end_char, &highlight.range) else {
+                continue;
+            };
+            let token = highlight_decor_token(highlight);
+            if !token.is_empty() {
+                decor.push(Decor {
+                    from,
+                    to,
+                    s: token,
+                    fx: None,
+                });
+            }
+        }
+        for diagnostic in self.diagnostics {
+            let Some((from, to)) = self.local_range(start_char, end_char, &diagnostic.range) else {
+                continue;
+            };
+            decor.push(Decor {
+                from,
+                to,
+                s: diagnostic_decor_token(diagnostic.severity).to_string(),
                 fx: None,
-            })
-            .collect();
+            });
+        }
+        decor.extend(
+            self.selection_spans(start_char, end_char)
+                .into_iter()
+                .map(|span| Decor {
+                    from: span.from,
+                    to: span.to,
+                    s: selection_token(span.kind).to_string(),
+                    fx: None,
+                }),
+        );
         let base_role = if inline {
             "gulix-inline-editor"
         } else {
@@ -450,6 +484,7 @@ impl ViewBuilder<'_> {
             .text(text)
             .cursor(cursor_local)
             .prop("lang", "typst")
+            .prop("highlight", false)
             .on_focus(Msg::Focus { segment: index })
             .on_edit(move |edit| Msg::Edit {
                 segment: index,
@@ -544,6 +579,24 @@ impl ViewBuilder<'_> {
             row.child(image).into()
         };
         self.rows.push(node);
+    }
+
+    fn local_range(
+        &self,
+        start_char: usize,
+        end_char: usize,
+        range: &Range<usize>,
+    ) -> Option<(usize, usize)> {
+        let from_char = range.start.max(start_char).min(end_char);
+        let to_char = range.end.max(from_char).min(end_char);
+        if from_char >= to_char {
+            return None;
+        }
+
+        let base = self.text.char_to_utf16_cu(start_char);
+        let from = self.text.char_to_utf16_cu(from_char) - base;
+        let to = self.text.char_to_utf16_cu(to_char) - base;
+        (from < to).then_some((from, to))
     }
 
     // Tern only maps built-in span tokens to CSS classes, so cursor cells and
@@ -726,9 +779,67 @@ fn caret_suffix(shape: CaretShape) -> &'static str {
 fn selection_token(kind: SpanKind) -> &'static str {
     match kind {
         SpanKind::PrimarySelection => "mark",
-        SpanKind::SecondarySelection => "strong",
+        SpanKind::SecondarySelection => "ins",
         SpanKind::PrimaryCursor => "code",
         SpanKind::SecondaryCursor => "del",
+    }
+}
+
+fn diagnostic_decor_token(severity: DiagnosticSeverity) -> &'static str {
+    match severity {
+        DiagnosticSeverity::Error => "typo error",
+        DiagnosticSeverity::Warning => "typo warning",
+        DiagnosticSeverity::Info => "typo dim",
+        DiagnosticSeverity::Hint => "typo",
+    }
+}
+
+fn highlight_decor_token(highlight: &EditorHighlight) -> String {
+    let mut token = String::new();
+    let mut push = |part: &str| {
+        if part.is_empty() {
+            return;
+        }
+        if !token.is_empty() {
+            token.push(' ');
+        }
+        token.push_str(part);
+    };
+
+    push(syntax_decor_token(highlight.style.syntax));
+    match highlight.style.text_style {
+        TextStyle::Plain => {}
+        TextStyle::Bold => push("strong"),
+        TextStyle::Italic => push("em"),
+        TextStyle::BoldItalic => {
+            push("em");
+            push("strong");
+        }
+    }
+
+    token
+}
+
+fn syntax_decor_token(syntax: SyntaxToken) -> &'static str {
+    match syntax {
+        SyntaxToken::Plain => "",
+        SyntaxToken::Comment | SyntaxToken::Doc => "syntaxComment",
+        SyntaxToken::Keyword => "syntaxKeyword",
+        SyntaxToken::Function | SyntaxToken::Macro => "syntaxFunction",
+        SyntaxToken::Variable | SyntaxToken::Property => "syntaxVariable",
+        SyntaxToken::String => "syntaxString",
+        SyntaxToken::Escape => "mono",
+        SyntaxToken::Number => "syntaxNumber",
+        SyntaxToken::Constant => "pending",
+        SyntaxToken::Type | SyntaxToken::Tag => "syntaxType",
+        SyntaxToken::Heading => "title",
+        SyntaxToken::Link => "mdLink",
+        SyntaxToken::Operator => "syntaxOperator",
+        SyntaxToken::Punctuation => "syntaxPunctuation",
+        SyntaxToken::Inserted => "syntaxString",
+        SyntaxToken::Deleted => "syntaxKeyword",
+        SyntaxToken::Quote => "mdQuote",
+        SyntaxToken::List => "mdListBullet",
     }
 }
 

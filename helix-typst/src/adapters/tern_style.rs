@@ -17,6 +17,18 @@ impl Style {
         let secondary_cursor_bg = rgba_css(theme.cursor_secondary_bg);
         let selection_primary = rgba_css(theme.selection_primary);
         let selection = rgba_css(theme.selection);
+        let diagnostic_error = rgba_css(theme.diagnostic_error);
+        let diagnostic_warning = rgba_css(theme.diagnostic_warning);
+        let diagnostic_info = rgba_css(theme.diagnostic_info);
+        let diagnostic_hint = rgba_css(theme.diagnostic_hint);
+        let italic_color = theme
+            .markup_italic_fg
+            .map(|color| format!("color: {};", rgba_css(color)))
+            .unwrap_or_default();
+        let bold_color = theme
+            .markup_bold_fg
+            .map(|color| format!("color: {};", rgba_css(color)))
+            .unwrap_or_else(|| "color: inherit;".to_string());
         let mut token_css = String::new();
         for (token, color) in theme.syntax {
             let _ = write!(
@@ -65,6 +77,10 @@ impl Style {
         );
         let _ = writeln!(
             css,
+            "{editor_selector} {{ --gulix-diag-error: {diagnostic_error}; --gulix-diag-warning: {diagnostic_warning}; --gulix-diag-info: {diagnostic_info}; --gulix-diag-hint: {diagnostic_hint}; --omp-syntaxComment: var(--tk-comment); --omp-syntaxFunction: var(--tk-function); --omp-syntaxKeyword: var(--tk-keyword); --omp-syntaxNumber: var(--tk-number); --omp-syntaxOperator: var(--tk-operator); --omp-syntaxPunctuation: var(--tk-punct); --omp-syntaxString: var(--tk-string); --omp-syntaxType: var(--tk-type); --omp-syntaxVariable: var(--tk-variable); --omp-mdHeading: var(--tk-heading); --omp-mdLink: var(--tk-link); --omp-mdQuote: var(--tk-quote); --omp-mdListBullet: var(--tk-list); }}"
+        );
+        let _ = writeln!(
+            css,
             ".sf-editor.focused {{ background: transparent !important; box-shadow: none !important; }}"
         );
         let _ = writeln!(
@@ -93,11 +109,71 @@ impl Style {
         );
         let _ = writeln!(
             css,
+            "{editor_selector} .sf-t-typo {{ color: inherit; background: transparent !important; text-decoration-line: underline !important; text-decoration-style: wavy !important; text-decoration-color: var(--gulix-diag-hint) !important; text-decoration-skip-ink: none !important; text-underline-offset: 2px !important; }}"
+        );
+        let _ = writeln!(
+            css,
+            "{editor_selector} .sf-t-typo.sf-t-error {{ color: inherit; text-decoration-color: var(--gulix-diag-error) !important; }}"
+        );
+        let _ = writeln!(
+            css,
+            "{editor_selector} .sf-t-typo.sf-t-warning {{ color: inherit; text-decoration-color: var(--gulix-diag-warning) !important; }}"
+        );
+        let _ = writeln!(
+            css,
+            "{editor_selector} .sf-t-typo.sf-t-dim {{ color: inherit; text-decoration-color: var(--gulix-diag-info) !important; }}"
+        );
+        let _ = writeln!(
+            css,
+            "{editor_selector} .sf-ed-text .sf-t-em {{ font-style: italic; {italic_color} }}"
+        );
+        let _ = writeln!(
+            css,
+            "{editor_selector} .sf-ed-text .sf-t-strong {{ font-weight: 600; {bold_color} }}"
+        );
+        let _ = writeln!(
+            css,
+            "{editor_selector} .sf-ed-text .sf-t-muted {{ color: var(--tk-comment); }}"
+        );
+        let _ = writeln!(
+            css,
+            "{editor_selector} .sf-ed-text .sf-t-info {{ color: var(--tk-keyword); }}"
+        );
+        let _ = writeln!(
+            css,
+            "{editor_selector} .sf-ed-text .sf-t-accent {{ color: var(--tk-function); }}"
+        );
+        let _ = writeln!(
+            css,
+            "{editor_selector} .sf-ed-text .sf-t-success {{ color: var(--tk-string); }}"
+        );
+        let _ = writeln!(
+            css,
+            "{editor_selector} .sf-ed-text .sf-t-num {{ color: var(--tk-number); }}"
+        );
+        let _ = writeln!(
+            css,
+            "{editor_selector} .sf-ed-text .sf-t-link {{ color: var(--tk-link); }}"
+        );
+        let _ = writeln!(
+            css,
+            "{editor_selector} .sf-ed-text .sf-t-pending {{ color: var(--tk-constant); }}"
+        );
+        let _ = writeln!(
+            css,
+            "{editor_selector} .sf-ed-text .sf-t-mono {{ color: var(--tk-escape); font-variant-numeric: normal; }}"
+        );
+        let _ = writeln!(
+            css,
+            "{editor_selector} .sf-ed-text .sf-t-title {{ color: var(--tk-heading); font: inherit; font-weight: 600; letter-spacing: inherit; }}"
+        );
+        let _ = writeln!(
+            css,
             "{editor_selector} .sf-ed-sel, {editor_selector} .sf-t-mark {{ background-color: var(--gulix-selection-primary-bg) !important; color: inherit !important; border-radius: 0 !important; box-shadow: none !important; }}"
         );
         let _ = writeln!(
             css,
-            "{editor_selector} .sf-t-strong {{ background-color: var(--gulix-selection-bg) !important; color: inherit !important; font-weight: inherit !important; border-radius: 0 !important; box-shadow: none !important; }}"
+            "{editor_selector} .sf-t-ins {{ background-color: var(--gulix-selection-bg) !important; color: inherit !important; border-radius: 0 !important; box-shadow: none !important; }}"
         );
         let _ = writeln!(
             css,
@@ -129,6 +205,7 @@ impl Style {
 
 fn token_variable(token: SyntaxToken) -> &'static str {
     match token {
+        SyntaxToken::Plain => "--tk-plain",
         SyntaxToken::Comment => "--tk-comment",
         SyntaxToken::Doc => "--tk-doc",
         SyntaxToken::Keyword => "--tk-keyword",
@@ -148,6 +225,8 @@ fn token_variable(token: SyntaxToken) -> &'static str {
         SyntaxToken::Punctuation => "--tk-punct",
         SyntaxToken::Inserted => "--tk-inserted",
         SyntaxToken::Deleted => "--tk-deleted",
+        SyntaxToken::Quote => "--tk-quote",
+        SyntaxToken::List => "--tk-list",
     }
 }
 
