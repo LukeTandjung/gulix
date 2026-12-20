@@ -13,16 +13,14 @@ tangle helix_term::compositor::Callback,helix_term::compositor::Component,helix_
 tangle helix_term::handlers::completion::item::CompletionItem,helix_term::handlers::completion::item::LspCompletionItem
 tangle helix_term::handlers::completion::resolve::ResolveHandler,helix_term::handlers::completion::resolve::ResolveRequest,helix_term::ui::completion::Completion,helix_term::ui::editor::EditorView
 tangle helix_term::ui::picker::Picker,helix_term::ui::picker::handlers::DynamicQueryHandler,helix_term::ui::picker::handlers::PreviewHighlightHandler
-tangle helix_view::align_view,helix_view::annotations::diagnostics::InlineDiagnosticAccumulator,helix_view::annotations::diagnostics::InlineDiagnostics,helix_view::document::Document,helix_view::editor::Action,helix_view::editor::Config,helix_view::editor::ConfigEvent,helix_view::editor::CursorCache,helix_view::editor::Editor,helix_view::editor::EditorEvent,helix_view::editor::GutterConfig,helix_view::editor::GutterType,helix_view::editor::Motion,helix_view::editor::try_restore_indent,helix_view::expansion::expand,helix_view::expansion::expand_inner,helix_view::expansion::expand_register,helix_view::expansion::expand_shell,helix_view::expansion::expand_variable,helix_view::gutter::code_action_hint,helix_view::gutter::diagnostic,helix_view::gutter::diagnostics_or_breakpoints,helix_view::gutter::diff,helix_view::gutter::line_numbers,helix_view::gutter::line_numbers_width,helix_view::gutter::padding,helix_view::handlers::Handlers,helix_view::handlers::dap::jump_to_stack_frame,helix_view::handlers::dap::select_thread_id,helix_view::handlers::diagnostics::DiagnosticsHandler,helix_view::info::Info,helix_view::register::Registers,helix_view::tree::Content,helix_view::tree::Node,helix_view::tree::Traverse,helix_view::tree::Tree,helix_view::view::JumpList,helix_view::view::View
+tangle helix_view::align_view,helix_view::annotations::diagnostics::InlineDiagnosticAccumulator,helix_view::annotations::diagnostics::InlineDiagnostics,helix_view::document::Document,helix_view::editor::Action,helix_view::editor::Config,helix_view::editor::ConfigEvent,helix_view::editor::CursorCache,helix_view::editor::Editor,helix_view::editor::EditorEvent,helix_view::editor::GutterConfig,helix_view::editor::GutterType,helix_view::editor::Motion,helix_view::editor::try_restore_indent,helix_view::expansion::expand,helix_view::expansion::expand_inner,helix_view::expansion::expand_register,helix_view::expansion::expand_shell,helix_view::expansion::expand_variable,helix_view::gutter::code_action_hint,helix_view::gutter::diagnostic,helix_view::gutter::diagnostics_or_breakpoints,helix_view::gutter::diff,helix_view::gutter::line_numbers,helix_view::gutter::line_numbers_width,helix_view::gutter::padding,helix_view::handlers::Handlers,helix_view::handlers::dap::jump_to_stack_frame,helix_view::handlers::dap::select_thread_id,helix_view::handlers::diagnostics::DiagnosticsHandler,helix_view::info::Info,helix_view::register::Registers,helix_view::tree::Content,helix_view::tree::Node,helix_view::tree::Traverse,helix_view::tree::Tree,helix_view::view::Jump,helix_view::view::JumpList,helix_view::view::View
 field-leak helix_core::syntax::LanguageData::config
 field-leak helix_core::syntax::Overlay::active_highlight
 field-leak helix_core::syntax::Overlay::idx
 field-leak helix_core::transaction::ChangeSet::changes
-field-leak helix_dap::client::Client::active_frame
 field-leak helix_dap::client::Client::caps
 field-leak helix_dap::client::Client::stack_frames
 field-leak helix_dap::client::Client::starting_request_args
-field-leak helix_dap::client::Client::thread_id
 field-leak helix_dap::client::Client::thread_states
 field-leak helix_dap::registry::Registry::incoming
 field-leak helix_event::cancel::Shared::notify
@@ -81,9 +79,6 @@ field-leak helix_view::handlers::completion::CompletionHandler::active_completio
 field-leak helix_view::handlers::completion::CompletionHandler::request_controller
 field-leak helix_view::register::Registers::last_search_register
 field-leak helix_view::tree::Tree::focus
-field-leak helix_view::view::View::area
-field-leak helix_view::view::View::diagnostics_handler
-field-leak helix_view::view::View::jumps
 shallow-module helix_parsec
 wide-directory helix-core/src/
 wide-directory helix-lsp-types/src/
