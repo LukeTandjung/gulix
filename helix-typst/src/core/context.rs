@@ -16,6 +16,8 @@ pub struct RenderContext {
     pub foreground_rgba: [f32; 4],
     /// Theme background used to choose contrasting text on transparent previews.
     pub background_rgba: [f32; 4],
+    /// Theme polarity used to preprocess embedded SVG artwork.
+    pub dark: bool,
     /// Available text-column measure, not an instruction to stretch intrinsic content.
     pub available_width_px: f32,
     /// Resolves only basic local images and figures within the document's trust boundary.

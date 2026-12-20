@@ -7,8 +7,28 @@ use crossterm::{
         SetColors, SetForegroundColor, SetUnderlineColor,
     },
 };
-use helix_view::graphics::{Color, Modifier, UnderlineStyle};
+use helix_core::Position;
+use helix_view::graphics::{Color, CursorKind, Modifier, UnderlineStyle};
 use tui::buffer::{Buffer, Cell};
+
+#[cfg(test)]
+#[path = "../../tests/adapters/ansi.rs"]
+mod tests;
+
+/// Applies the tui cursor modifier for one terminal fallback frame.
+pub fn apply_cursor(buffer: &mut Buffer, position: Position, kind: CursorKind) {
+    let Some(cell) = buffer.get_mut(position.col as u16, position.row as u16) else {
+        return;
+    };
+    match kind {
+        CursorKind::Block | CursorKind::Bar => cell.modifier.insert(Modifier::REVERSED),
+        CursorKind::Underline => {
+            cell.underline_style = UnderlineStyle::Line;
+            cell.modifier.insert(Modifier::BOLD);
+        }
+        CursorKind::Hidden => {}
+    }
+}
 
 /// Mutable ANSI serialization state shared across one row.
 pub struct AnsiWriter {

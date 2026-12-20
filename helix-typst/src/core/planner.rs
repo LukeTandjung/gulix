@@ -4,9 +4,7 @@
 //! settings are explicit inputs; this module performs no I/O and knows no Typst
 //! parser or process types.
 
-use crate::core::{
-    ensure_contrast, CompilationRequirements, FragmentKind, RenderContext, WidthRequirement,
-};
+use crate::core::{CompilationRequirements, FragmentKind, RenderContext, Theme, WidthRequirement};
 
 /// Settings consumed by compilation planning.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -156,7 +154,7 @@ impl<'a> Planner<'a> {
     }
 
     fn text_rgba(&self) -> [f32; 4] {
-        ensure_contrast(self.context.foreground_rgba, self.context.background_rgba)
+        Theme::ensure_contrast(self.context.foreground_rgba, self.context.background_rgba)
     }
 
     fn page_width(&self, requirements: &CompilationRequirements) -> PageWidth {

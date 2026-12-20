@@ -2418,6 +2418,12 @@ impl Document {
         self.jump_labels.insert(view_id, labels);
     }
 
+    pub fn has_jump_labels(&self, view_id: ViewId) -> bool {
+        self.jump_labels
+            .get(&view_id)
+            .is_some_and(|labels| !labels.is_empty())
+    }
+
     pub fn remove_jump_labels(&mut self, view_id: ViewId) {
         self.jump_labels.remove(&view_id);
     }

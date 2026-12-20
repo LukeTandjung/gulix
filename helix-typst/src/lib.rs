@@ -15,9 +15,10 @@ pub use adapters::{
 pub use api::run;
 pub use app::{DocumentPreview, Presentation, RenderError, RenderRequest, RenderRuntime};
 pub use core::{
-    CompilationPlan, CompilationRequirements, ConstructRule, FragmentId, FragmentKind,
-    InvalidFragments, PageFill, PageWidth, Planner, PlannerSettings, RenderContext, SvgTheme,
-    TerminalLayout, WidthRequirement, HELIX_OVERLAY_CLEARANCE, HELIX_RESERVED_ROWS,
+    CaretShape, CompilationPlan, CompilationRequirements, ConstructRule, FragmentId, FragmentKind,
+    InvalidFragments, Msg, PageFill, PageWidth, Planner, PlannerSettings, RenderContext,
+    SyntaxToken, TerminalLayout, Theme, WidthRequirement, HELIX_OVERLAY_CLEARANCE,
+    HELIX_RESERVED_ROWS,
 };
 pub use ports::{
     CanvasFit, CompileRequest, InkBounds, RenderedFragment, SvgProcessor, TypstRenderer,

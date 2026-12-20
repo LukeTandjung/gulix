@@ -45,6 +45,7 @@ quickcheck! {
             body_font_size_px: 4.0 + f32::from(body_font_size % 40),
             foreground_rgba: [0.2, 0.4, 0.6, 1.0],
             background_rgba: [0.0, 0.0, 0.0, 1.0],
+            dark: true,
             available_width_px: 1.0 + f32::from(available_width % 2000),
             source_root: PathBuf::from("."),
         };
@@ -81,6 +82,7 @@ quickcheck! {
             body_font_size_px: 16.0,
             foreground_rgba: [1.0, 1.0, 1.0, 1.0],
             background_rgba: [0.0, 0.0, 0.0, 1.0],
+            dark: true,
             available_width_px: 640.0,
             source_root: PathBuf::from("."),
         };
@@ -161,6 +163,7 @@ quickcheck! {
             body_font_size_px: 16.0,
             foreground_rgba: foreground,
             background_rgba: background,
+            dark: background[0] < 0.5,
             available_width_px: 640.0,
             source_root: PathBuf::from("."),
         };

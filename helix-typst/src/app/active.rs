@@ -1,8 +1,6 @@
 use getset::CopyGetters;
 
-use crate::{DocumentPreview, FragmentId, Presentation};
-
-use super::session::HelixSession;
+use crate::{app::view::Preview, DocumentPreview, FragmentId, Presentation};
 
 /// Activation state shared by cursor navigation, click handling, and focus changes.
 #[derive(CopyGetters)]
@@ -23,14 +21,14 @@ impl ActiveFragment {
     pub fn synchronize(
         &mut self,
         document: &mut DocumentPreview,
-        session: &HelixSession,
+        cursor: usize,
         allow_start: bool,
-    ) {
+    ) -> bool {
+        let previous = self.active;
         if self.preview_suspended {
             self.deactivate(document);
-            return;
+            return self.active != previous;
         }
-        let cursor = session.current_cursor();
         let navigating = self.active.is_some() || allow_start;
 
         if let Some(id) = self.active {
@@ -45,7 +43,7 @@ impl ActiveFragment {
                     cursor >= range.start && cursor <= range.end
                 });
             if contains_cursor {
-                return;
+                return self.active != previous;
             }
 
             drop(document.presentations(None));
@@ -75,30 +73,41 @@ impl ActiveFragment {
                 self.active = Some(id);
             }
         }
+
+        self.active != previous
     }
 
-    pub fn reveal(
-        &mut self,
-        id: FragmentId,
-        document: &mut DocumentPreview,
-        session: &mut HelixSession,
-    ) {
+    /// Previews visible with the currently active fragment excluded.
+    pub fn previews(&self, document: &mut DocumentPreview) -> Vec<Preview> {
+        super::view::collect_previews(document, self.active)
+    }
+
+    /// Drops an active fragment that disappeared after an edit.
+    pub fn reconcile_after_edit(&mut self, document: &mut DocumentPreview) {
+        if self
+            .active
+            .is_some_and(|id| document.presentations(Some(id)).is_none())
+        {
+            self.deactivate(document);
+        }
+    }
+
+    /// Activates `id` when it exists and returns the source position to select.
+    pub fn reveal(&mut self, id: FragmentId, document: &mut DocumentPreview) -> Option<usize> {
         self.preview_suspended = false;
 
-        if let Some(presentation) = document
+        let presentation = document
             .presentations(Some(id))
             .and_then(|mut presentations| presentations.find(|(fragment, _)| *fragment == id))
-            .map(|(_, presentation)| presentation)
-        {
-            let start = match presentation {
-                Presentation::Source { range, .. } | Presentation::Rendered { range, .. } => {
-                    range.start
-                }
-            };
+            .map(|(_, presentation)| presentation)?;
+        let start = match presentation {
+            Presentation::Source { range, .. } | Presentation::Rendered { range, .. } => {
+                range.start
+            }
+        };
 
-            session.select(start);
-            self.active = Some(id);
-        }
+        self.active = Some(id);
+        Some(start)
     }
 
     pub fn deactivate(&mut self, document: &mut DocumentPreview) {
@@ -116,3 +125,7 @@ impl ActiveFragment {
         self.preview_suspended = false;
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/app/active.rs"]
+mod tests;

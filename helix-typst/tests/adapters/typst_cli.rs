@@ -52,6 +52,7 @@ fn request(
             body_font_size_px: 16.0,
             foreground_rgba: [0.0, 0.0, 0.0, 1.0],
             background_rgba: [1.0, 1.0, 1.0, 1.0],
+            dark: false,
             available_width_px: 640.0,
             source_root,
         }),
@@ -88,6 +89,7 @@ fn relative_width_render_uses_available_measure(percent: u8) -> TestResult {
         body_font_size_px: 16.0,
         foreground_rgba: [0.0, 0.0, 0.0, 1.0],
         background_rgba: [1.0, 1.0, 1.0, 1.0],
+        dark: false,
         available_width_px: 640.0,
         source_root: root.path().to_path_buf(),
     };
@@ -148,6 +150,7 @@ quickcheck! {
             body_font_size_px: 8.0 + f32::from(font_size % 25),
             foreground_rgba: [channel, 1.0 - channel, channel, 1.0],
             background_rgba: [1.0, 1.0, 1.0, 1.0],
+            dark: false,
             available_width_px: 160.0 + f32::from(width % 881),
             source_root: root.path().to_path_buf(),
         };
@@ -171,6 +174,7 @@ quickcheck! {
             body_font_size_px: 16.0,
             foreground_rgba: [0.0, 0.0, 0.0, 1.0],
             background_rgba: [1.0, 1.0, 1.0, 1.0],
+            dark: false,
             available_width_px: 640.0,
             source_root: root.path().to_path_buf(),
         };

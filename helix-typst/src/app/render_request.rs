@@ -5,7 +5,7 @@ use getset::CopyGetters;
 use std::sync::Arc;
 
 use crate::{
-    core::{CompilationRequirements, FragmentId, FragmentKind, RenderContext, SvgTheme},
+    core::{CompilationRequirements, FragmentId, FragmentKind, RenderContext},
     ports::{CanvasFit, CompileRequest, RenderedFragment, SvgProcessor, TypstRenderer},
 };
 
@@ -49,9 +49,8 @@ impl RenderRequest {
         let document = svg
             .simplify(raw.as_bytes(), &self.context.source_root)
             .map_err(RenderError::Svg)?;
-        let theme = SvgTheme::from_background(self.context.background_rgba);
         let document = svg
-            .expand_images(document, theme)
+            .expand_images(document, self.context.dark)
             .map_err(RenderError::Svg)?;
 
         match self.canvas_fit {

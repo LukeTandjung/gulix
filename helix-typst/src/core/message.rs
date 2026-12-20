@@ -1,3 +1,5 @@
+use tern_sdk::wire::Edit;
+
 use crate::FragmentId;
 
 /// Input messages emitted by the Tern preview surface.
@@ -5,5 +7,6 @@ use crate::FragmentId;
 pub enum Msg {
     Reveal(FragmentId),
     Deactivate,
-    Click { row: usize, col: usize },
+    Focus { segment: usize },
+    Edit { segment: usize, edit: Edit },
 }

@@ -36,7 +36,6 @@ field-leak helix_term::ui::popup::Popup::contents
 field-leak helix_term::ui::prompt::Prompt::history_register
 field-leak helix_term::ui::text::Text::contents
 field-leak helix_tui::widgets::table::Row::cells
-field-leak helix_typst::api::active::ActiveFragment::active
 field-leak helix_view::annotations::diagnostics::InlineDiagnosticAccumulator::config
 field-leak helix_view::annotations::diagnostics::InlineDiagnosticAccumulator::stack
 field-leak helix_view::document::Document::active_snippet

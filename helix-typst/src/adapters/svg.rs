@@ -11,10 +11,7 @@ use std::{
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use xmltree::{Element, XMLNode};
 
-use crate::{
-    core::SvgTheme,
-    ports::{InkBounds, RenderedFragment, SvgProcessor},
-};
+use crate::ports::{InkBounds, RenderedFragment, SvgProcessor};
 
 static SYSTEM_FONTS: OnceLock<Arc<usvg::fontdb::Database>> = OnceLock::new();
 
@@ -94,7 +91,7 @@ impl SvgProcessor for UsvgProcessor {
     fn expand_images(
         &self,
         mut document: Self::Document,
-        theme: SvgTheme,
+        dark: bool,
     ) -> Result<Self::Document, Self::Error> {
         let mut pending = vec![(0, &mut document.svg)];
 
@@ -134,7 +131,7 @@ impl SvgProcessor for UsvgProcessor {
                     .map_err(|error| SvgError::InvalidSvg(error.to_string()))?;
                 let mut nested = Element::parse(nested.as_bytes())
                     .map_err(|error| SvgError::InvalidSvg(error.to_string()))?;
-                apply_svg_theme(&mut nested, theme);
+                apply_svg_theme(&mut nested, dark);
 
                 let x = child_element
                     .attributes
@@ -272,11 +269,11 @@ impl SvgProcessor for UsvgProcessor {
     }
 }
 
-fn apply_svg_theme(svg: &mut Element, theme: SvgTheme) {
+fn apply_svg_theme(svg: &mut Element, dark: bool) {
     if let Some((width, height)) = svg_canvas_size(svg) {
         remove_full_canvas_backgrounds(svg, width, height);
     }
-    if theme.dark {
+    if dark {
         recolor_svg_for_dark_theme(svg);
     }
 }

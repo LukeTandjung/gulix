@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
-use helix_typst::{RenderedFragment, SvgProcessor, SvgTheme, UsvgProcessor};
+use helix_typst::{RenderedFragment, SvgProcessor, UsvgProcessor};
 use quickcheck::{quickcheck, TestResult};
 
 fn assert_contract(processor: &UsvgProcessor, rendered: &RenderedFragment) {
@@ -47,7 +47,7 @@ quickcheck! {
             .simplify(source.as_bytes(), &PathBuf::from("."))
             .expect("generated SVG must parse");
         let document = processor
-            .expand_images(document, SvgTheme::from_background([1.0, 1.0, 1.0, 1.0]))
+            .expand_images(document, false)
             .expect("generated vector images must expand");
         let rendered = processor.into_fragment(document);
         assert_contract(&processor, &rendered);
@@ -124,13 +124,8 @@ quickcheck! {
         let document = processor
             .simplify(source.as_bytes(), &PathBuf::from("."))
             .expect("generated nested SVG must parse");
-        let theme = SvgTheme::from_background(if dark {
-            [0.0, 0.0, 0.0, 1.0]
-        } else {
-            [1.0, 1.0, 1.0, 1.0]
-        });
         let document = processor
-            .expand_images(document, theme)
+            .expand_images(document, dark)
             .expect("generated nested SVG must expand");
         let rendered = processor.into_fragment(document);
         assert_contract(&processor, &rendered);
