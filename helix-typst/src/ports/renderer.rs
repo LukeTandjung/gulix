@@ -23,6 +23,7 @@ pub struct TypstSettings<'a> {
 pub struct CompileRequest<'a> {
     pub kind: FragmentKind,
     pub source: &'a str,
+    pub preamble: &'a str,
     pub context: &'a RenderContext,
     pub requirements: CompilationRequirements,
 }

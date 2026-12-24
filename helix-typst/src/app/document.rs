@@ -10,7 +10,8 @@ use helix_core::{Rope, RopeSlice};
 
 use crate::{
     app::{
-        classification::discover_fragments, discovery::reconcile_fragments,
+        classification::{collect_preamble, discover_fragments},
+        discovery::reconcile_fragments,
         render_request::RenderRequest,
     },
     core::{Fragment, FragmentId, FragmentKind, InvalidFragments, PreviewState, RenderContext},
@@ -61,7 +62,9 @@ impl DocumentPreview {
     /// Reconciles a source revision and revalidates retained artifacts.
     pub fn replace_source(&mut self, source: Rope) -> Result<(), InvalidFragments> {
         let previous_source = self.source.to_string();
-        let discovered = discover_fragments(&source.to_string());
+        let source_text = source.to_string();
+        let discovered = discover_fragments(&source_text);
+        let preamble = collect_preamble(&source_text);
         let fragments = reconcile_fragments(discovered, self.state.fragments(), &previous_source);
         self.state.replace_fragments(fragments)?;
         let surviving: HashSet<FragmentId> =
@@ -90,6 +93,7 @@ impl DocumentPreview {
                         id,
                         kind: fragment.kind,
                         source,
+                        preamble: preamble.clone(),
                         context: self.context.clone(),
                         canvas_fit,
                         requirements: fragment.requirements,
@@ -108,6 +112,7 @@ impl DocumentPreview {
             self.context = Arc::new(context);
             self.state.invalidate_renders();
         }
+        let preamble = collect_preamble(&self.source.to_string());
         let ids: Vec<FragmentId> = self.state.fragments().map(|fragment| fragment.id).collect();
         let mut requests = Vec::new();
         for id in ids {
@@ -132,6 +137,7 @@ impl DocumentPreview {
                         id,
                         kind: fragment.kind,
                         source,
+                        preamble: preamble.clone(),
                         context: self.context.clone(),
                         canvas_fit,
                         requirements: fragment.requirements,
@@ -155,6 +161,7 @@ impl DocumentPreview {
 
     /// Publishes a response only when its complete request still matches current state.
     pub fn accept_response(&mut self, request: RenderRequest, rendered: RenderedFragment) -> bool {
+        let preamble = collect_preamble(&self.source.to_string());
         let Some(current) = self
             .state
             .fragments()
@@ -173,6 +180,7 @@ impl DocumentPreview {
                     id: request.id,
                     kind: fragment.kind,
                     source,
+                    preamble: preamble.clone(),
                     context: self.context.clone(),
                     canvas_fit,
                     requirements: fragment.requirements,

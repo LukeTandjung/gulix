@@ -5,8 +5,10 @@ use getset::CopyGetters;
 use std::sync::Arc;
 
 use crate::{
-    core::{CompilationRequirements, FragmentId, FragmentKind, RenderContext},
-    ports::{CanvasFit, CompileRequest, RenderedFragment, SvgProcessor, TypstRenderer},
+    core::{CompilationRequirements, FragmentId, FragmentKind, RenderContext, Theme},
+    ports::{
+        CanvasFit, CompileRequest, RenderedFragment, SvgProcessRequest, SvgProcessor, TypstRenderer,
+    },
 };
 
 /// An owned request and staleness token for one asynchronous fragment render.
@@ -16,6 +18,7 @@ pub struct RenderRequest {
     pub id: FragmentId,
     pub kind: FragmentKind,
     pub source: String,
+    pub preamble: String,
     pub context: Arc<RenderContext>,
     pub canvas_fit: CanvasFit,
     pub requirements: CompilationRequirements,
@@ -42,25 +45,22 @@ impl RenderRequest {
             .render(&CompileRequest {
                 kind: self.kind,
                 source: &self.source,
+                preamble: &self.preamble,
                 context: &self.context,
                 requirements: self.requirements,
             })
             .map_err(RenderError::Typst)?;
-        let document = svg
-            .simplify(raw.as_bytes(), &self.context.source_root)
-            .map_err(RenderError::Svg)?;
-        let document = svg
-            .expand_images(document, self.context.dark)
-            .map_err(RenderError::Svg)?;
-
-        match self.canvas_fit {
-            CanvasFit::AsTypeset => Ok(svg.into_fragment(document)),
-            CanvasFit::InkTight => match svg.ink_bounds(&document) {
-                Some(ink) => svg
-                    .fit_canvas_to_ink(document, ink)
-                    .map_err(RenderError::Svg),
-                None => Ok(svg.into_fragment(document)),
+        let foreground =
+            Theme::ensure_contrast(self.context.foreground_rgba, self.context.background_rgba);
+        svg.process(
+            raw.as_bytes(),
+            &SvgProcessRequest {
+                source_root: &self.context.source_root,
+                dark: self.context.dark,
+                foreground_rgba: foreground,
+                canvas_fit: self.canvas_fit,
             },
-        }
+        )
+        .map_err(RenderError::Svg)
     }
 }

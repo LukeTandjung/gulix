@@ -38,6 +38,25 @@ quickcheck! {
         TestResult::from_bool(requests[0].requirements.width == expected)
     }
 
+    fn custom_figure_bodies_require_parent_measure(name_selector: u8) -> TestResult {
+        let name = match name_selector % 4 {
+            0 => "diagram-frame",
+            1 => "process-containment-diagram",
+            2 => "jit-pipeline-diagram",
+            _ => "custom-figure",
+        };
+        let source = format!(
+            "#figure(kind: image, {name}(), caption: [Plot])"
+        );
+        let mut document = document(&source);
+        let requests = document.requests(context());
+
+        TestResult::from_bool(
+            requests.len() == 1
+                && requests[0].requirements.width == WidthRequirement::ParentMeasure,
+        )
+    }
+
     fn widthless_constructs_require_natural_measure(kind_selector: u8) -> TestResult {
         let source = match kind_selector % 6 {
             0 => "$x$".to_owned(),

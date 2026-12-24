@@ -21,6 +21,6 @@ pub use core::{
     HELIX_RESERVED_ROWS,
 };
 pub use ports::{
-    CanvasFit, CompileRequest, DiagnosticSeverity, EditorDiagnostic, EditorHighlight, InkBounds,
-    RenderedFragment, SvgProcessor, TypstRenderer, TypstSettings,
+    CanvasFit, CompileRequest, DiagnosticSeverity, EditorDiagnostic, EditorHighlight,
+    RenderedFragment, SvgProcessRequest, SvgProcessor, TypstRenderer, TypstSettings,
 };

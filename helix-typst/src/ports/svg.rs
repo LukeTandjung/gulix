@@ -15,13 +15,12 @@ pub enum CanvasFit {
     InkTight,
 }
 
-/// Stroke-inclusive visible drawing bounds in canvas coordinates.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct InkBounds {
-    pub left: f32,
-    pub top: f32,
-    pub right: f32,
-    pub bottom: f32,
+/// Inputs for turning one raw SVG document into a final rendered fragment.
+pub struct SvgProcessRequest<'a> {
+    pub source_root: &'a PathBuf,
+    pub dark: bool,
+    pub foreground_rgba: [f32; 4],
+    pub canvas_fit: CanvasFit,
 }
 
 /// Vector output remains independent of Tern blob/session APIs.
@@ -33,33 +32,14 @@ pub struct RenderedFragment {
     pub intrinsic_height_px: f32,
 }
 
-/// SVG operations coordinated by the app-level rendering specialisation.
+/// One deep SVG transformation coordinated by the app rendering pipeline.
 pub trait SvgProcessor: Sync {
-    type Document;
     type Error;
 
-    fn simplify(
+    fn process(
         &self,
         svg: &[u8],
-        source_root: &PathBuf,
-    ) -> Result<Self::Document, Self::Error>;
-
-    fn expand_images(
-        &self,
-        document: Self::Document,
-        dark: bool,
-    ) -> Result<Self::Document, Self::Error>;
-
-    fn ink_bounds(&self, document: &Self::Document) -> Option<InkBounds>;
-
-    fn into_fragment(&self, document: Self::Document) -> (result: RenderedFragment)
-        ensures
-            Self::has_valid_dimensions(&result);
-
-    fn fit_canvas_to_ink(
-        &self,
-        document: Self::Document,
-        ink: InkBounds,
+        request: &SvgProcessRequest<'_>,
     ) -> (result: Result<RenderedFragment, Self::Error>)
         ensures
             result is Ok ==> Self::has_valid_dimensions(&result->Ok_0);

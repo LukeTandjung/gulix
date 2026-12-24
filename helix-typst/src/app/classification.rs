@@ -28,6 +28,33 @@ pub fn discover_fragments(source: &str) -> Vec<DiscoveredFragment> {
     fragments
 }
 
+/// Collects top-level imports and bindings that give fragments document scope.
+/// Document transformations and metadata stay out of fragment compilation.
+pub fn collect_preamble(source: &str) -> String {
+    let root = typst_syntax::parse(source);
+    let mut preamble = String::new();
+    let mut offset = 0;
+    for child in root.children() {
+        let start = offset;
+        offset += child.len();
+        if child.diagnosis().errors
+            || !matches!(
+                child.kind(),
+                SyntaxKind::ModuleImport | SyntaxKind::LetBinding
+            )
+        {
+            continue;
+        }
+        let Some(statement) = source.get(start..offset) else {
+            continue;
+        };
+        preamble.push('#');
+        preamble.push_str(statement);
+        preamble.push('\n');
+    }
+    preamble
+}
+
 fn visit(
     node: &SyntaxNode,
     source: &str,
@@ -156,6 +183,9 @@ fn classify(
     }
 
     let mut requirements = CompilationRequirements::natural();
+    if kind == FragmentKind::Figure && figure_body_requires_parent_measure(node) {
+        requirements.width = WidthRequirement::ParentMeasure;
+    }
     let mut requirement_nodes = vec![node];
 
     while let Some(current) = requirement_nodes.pop() {
@@ -179,6 +209,25 @@ fn classify(
         source: fragment_source.to_owned(),
         requirements,
     })
+}
+
+fn figure_body_requires_parent_measure(node: &SyntaxNode) -> bool {
+    use ast::AstNode;
+
+    let Some(call) = ast::FuncCall::from_untyped(node) else {
+        return false;
+    };
+    let body = call.args().items().find_map(|arg| match arg {
+        ast::Arg::Pos(expr) => Some(expr),
+        _ => None,
+    });
+    let Some(ast::Expr::FuncCall(inner)) = body else {
+        return false;
+    };
+    let ast::Expr::Ident(identifier) = inner.callee() else {
+        return true;
+    };
+    !matches!(identifier.as_str(), "image" | "table")
 }
 
 fn expression_requires_parent_measure(node: &SyntaxNode) -> bool {

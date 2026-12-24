@@ -1043,7 +1043,7 @@ impl Document {
         path: Option<P>,
         force: bool,
     ) -> Result<
-        impl Future<Output = Result<DocumentSavedEvent, anyhow::Error>> + 'static + Send,
+        impl Future<Output = Result<DocumentSavedEvent, anyhow::Error>> + 'static + Send + use<P>,
         anyhow::Error,
     > {
         let path = path.map(|path| path.into());
@@ -1059,7 +1059,7 @@ impl Document {
         path: Option<PathBuf>,
         force: bool,
     ) -> Result<
-        impl Future<Output = Result<DocumentSavedEvent, anyhow::Error>> + 'static + Send,
+        impl Future<Output = Result<DocumentSavedEvent, anyhow::Error>> + 'static + Send + use<>,
         anyhow::Error,
     > {
         log::debug!(
@@ -2083,14 +2083,17 @@ impl Document {
 
     /// Intialize/updates the differ for this document with a new base.
     pub fn set_diff_base(&mut self, diff_base: Vec<u8>) {
-        if let Ok((diff_base, ..)) = from_reader(&mut diff_base.as_slice(), Some(self.encoding)) {
-            if let Some(differ) = &self.diff_handle {
-                differ.update_diff_base(diff_base);
-                return;
+        match from_reader(&mut diff_base.as_slice(), Some(self.encoding)) {
+            Ok((diff_base, ..)) => {
+                if let Some(differ) = &self.diff_handle {
+                    differ.update_diff_base(diff_base);
+                    return;
+                }
+                self.diff_handle = Some(DiffHandle::new(diff_base, self.text.clone()))
             }
-            self.diff_handle = Some(DiffHandle::new(diff_base, self.text.clone()))
-        } else {
-            self.diff_handle = None;
+            _ => {
+                self.diff_handle = None;
+            }
         }
     }
 
@@ -2823,7 +2826,7 @@ mod test {
     }
 
     macro_rules! decode {
-        ($name:ident, $label:expr, $label_override:expr) => {
+        ($name:ident, $label:expr_2021, $label_override:expr_2021) => {
             #[test]
             fn $name() {
                 let encoding = encoding::Encoding::for_label($label_override.as_bytes()).unwrap();
@@ -2842,13 +2845,13 @@ mod test {
                 assert_eq!(text[..], expectation[..]);
             }
         };
-        ($name:ident, $label:expr) => {
+        ($name:ident, $label:expr_2021) => {
             decode!($name, $label, $label);
         };
     }
 
     macro_rules! encode {
-        ($name:ident, $label:expr, $label_override:expr) => {
+        ($name:ident, $label:expr_2021, $label_override:expr_2021) => {
             #[test]
             fn $name() {
                 let encoding = encoding::Encoding::for_label($label_override.as_bytes()).unwrap();
@@ -2866,7 +2869,7 @@ mod test {
                 assert_eq!(buf, expectation);
             }
         };
-        ($name:ident, $label:expr) => {
+        ($name:ident, $label:expr_2021) => {
             encode!($name, $label, $label);
         };
     }

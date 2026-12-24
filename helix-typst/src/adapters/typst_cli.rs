@@ -4,7 +4,9 @@
 //! invocation, temporary files, and CLI diagnostics. SVG processing belongs to
 //! the SVG adapter.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
+use typst_syntax::{ast::AstNode, SyntaxKind};
 
 use crate::{
     core::{CompilationPlan, ConstructRule, PageFill, PageWidth, Planner, PlannerSettings},
@@ -138,9 +140,10 @@ impl TypstRenderer for TypstCliRenderer {
         let context = request.context;
         let settings = self.planner_settings();
         let plan = Planner::new(context, settings).plan(request.kind, &request.requirements);
-        let source = assemble_source(&plan, request.source);
+        let source = assemble_source(&plan, request.preamble, request.source);
 
         let root = &context.source_root;
+        let compile_root = compile_root(root, request.preamble);
 
         let input = tempfile::Builder::new()
             .prefix(".gulix-")
@@ -163,7 +166,7 @@ impl TypstRenderer for TypstCliRenderer {
             .arg("--font-path")
             .arg(font_dir)
             .arg("--root")
-            .arg(root)
+            .arg(&compile_root)
             .arg(input.path())
             .arg(output.path())
             .output()
@@ -181,7 +184,48 @@ impl TypstRenderer for TypstCliRenderer {
 
 // Helix/Tinymist presents source diagnostics; this adapter creates no preview-specific UI.
 
-fn assemble_source(plan: &CompilationPlan<'_>, fragment: &str) -> String {
+fn compile_root(source_root: &Path, preamble: &str) -> PathBuf {
+    let Ok(root) = std::fs::canonicalize(source_root) else {
+        return source_root.to_path_buf();
+    };
+    if preamble.is_empty() {
+        return root;
+    }
+
+    let mut common = root.clone();
+    let tree = typst_syntax::parse(preamble);
+    for node in tree.children() {
+        if node.kind() != SyntaxKind::ModuleImport {
+            continue;
+        }
+        let Some(import) = typst_syntax::ast::ModuleImport::from_untyped(node) else {
+            continue;
+        };
+        let typst_syntax::ast::Expr::Str(path) = import.source() else {
+            continue;
+        };
+        let path = path.get();
+        let path: &str = &path;
+        if path.starts_with('@') || path.starts_with('/') {
+            continue;
+        }
+        let Ok(target) = std::fs::canonicalize(root.join(path)) else {
+            continue;
+        };
+        let mut ancestor = PathBuf::new();
+        for (left, right) in common.components().zip(target.components()) {
+            if left != right {
+                break;
+            }
+            ancestor.push(left.as_os_str());
+        }
+        common = ancestor;
+    }
+
+    common
+}
+
+fn assemble_source(plan: &CompilationPlan<'_>, preamble: &str, fragment: &str) -> String {
     let foreground = rgba_percent(plan.foreground_rgba);
     let page_fill = match plan.page_fill {
         PageFill::Transparent => "none",
@@ -202,7 +246,7 @@ fn assemble_source(plan: &CompilationPlan<'_>, fragment: &str) -> String {
     };
 
     format!(
-        "#set page(width: {page_width}, height: auto, margin: {}pt, fill: {page_fill})\n#set text(font: \"{}\", size: {}pt, fill: {foreground})\n{rules}{fragment}\n",
+        "#set page(width: {page_width}, height: auto, margin: {}pt, fill: {page_fill})\n#set text(font: \"{}\", size: {}pt, fill: {foreground})\n{rules}{preamble}{fragment}\n",
         plan.margin_pt, plan.body_font, plan.font_size_pt
     )
 }

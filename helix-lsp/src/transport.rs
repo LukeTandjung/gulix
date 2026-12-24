@@ -265,20 +265,23 @@ impl Transport {
             }
         };
 
-        if let Some(tx) = self.pending_requests.lock().await.remove(&id) {
-            match tx.send(result).await {
+        match self.pending_requests.lock().await.remove(&id) {
+            Some(tx) => {
+                match tx.send(result).await {
                 Ok(_) => (),
                 Err(_) => log::debug!(
                     "Tried sending response into a closed channel (id={:?}), likely a fire-and-forget shutdown",
                     id
                 ),
             };
-        } else {
-            log::error!(
-                "Discarding Language Server response without a request (id={:?}) {:?}",
-                id,
-                result
-            );
+            }
+            _ => {
+                log::error!(
+                    "Discarding Language Server response without a request (id={:?}) {:?}",
+                    id,
+                    result
+                );
+            }
         }
 
         Ok(())

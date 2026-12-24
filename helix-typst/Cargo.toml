@@ -34,6 +34,7 @@ arc-swap.workspace = true
 base64 = "0.22"
 futures-util.workspace = true
 xmltree = "0.12"
+palette = { version = "0.7", default-features = false, features = ["std"] }
 tern-sdk = "0.1.0"
 tempfile.workspace = true
 usvg = { version = "0.46", default-features = false, features = ["text", "system-fonts"] }

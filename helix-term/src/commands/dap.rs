@@ -386,13 +386,18 @@ fn debug_parameter_prompt(
                     Ok(call)
                 });
                 cx.jobs.callback(callback);
-            } else if let Err(err) = dap_start_impl(
-                cx,
-                Some(&config_name),
-                None,
-                Some(params.iter().map(|x| x.into()).collect()),
-            ) {
-                cx.editor.set_error(err.to_string());
+            } else {
+                match dap_start_impl(
+                    cx,
+                    Some(&config_name),
+                    None,
+                    Some(params.iter().map(|x| x.into()).collect()),
+                ) {
+                    Err(err) => {
+                        cx.editor.set_error(err.to_string());
+                    }
+                    _ => {}
+                }
             }
         },
     )

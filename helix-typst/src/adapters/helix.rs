@@ -65,6 +65,20 @@ pub struct HelixSession {
 
 impl HelixSession {
     pub fn new(path: Option<&Path>) -> anyhow::Result<Self> {
+        // Directly launched binaries have neither cargo's manifest directory nor
+        // a packaged runtime beside the executable; find the workspace runtime
+        // so tree-sitter grammars and queries load.
+        if std::env::var_os("HELIX_RUNTIME").is_none()
+            && let Ok(executable) = std::env::current_exe()
+            && let Some(runtime) = executable
+                .ancestors()
+                .map(|ancestor| ancestor.join("runtime"))
+                .find(|runtime| runtime.join("grammars").is_dir())
+        {
+            // TODO: Audit that the environment access only happens in single-threaded code.
+            unsafe { std::env::set_var("HELIX_RUNTIME", runtime) };
+        }
+
         helix_loader::initialize_config_file(None);
 
         let loaded = match Config::load_default() {

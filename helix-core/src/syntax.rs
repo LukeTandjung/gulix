@@ -1063,7 +1063,7 @@ impl TextObjectQuery {
         capture_name: &str,
         node: &Node<'a>,
         slice: RopeSlice<'a>,
-    ) -> Option<impl Iterator<Item = CapturedNode<'a>>> {
+    ) -> Option<impl Iterator<Item = CapturedNode<'a>> + use<'a>> {
         self.capture_nodes_any(&[capture_name], node, slice)
     }
 
@@ -1074,7 +1074,7 @@ impl TextObjectQuery {
         capture_names: &[&str],
         node: &Node<'a>,
         slice: RopeSlice<'a>,
-    ) -> Option<impl Iterator<Item = CapturedNode<'a>>> {
+    ) -> Option<impl Iterator<Item = CapturedNode<'a>> + use<'a>> {
         let capture = capture_names
             .iter()
             .find_map(|cap| self.query.get_capture(cap))?;

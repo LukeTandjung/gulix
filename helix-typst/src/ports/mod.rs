@@ -9,4 +9,4 @@ pub use editor::{
 };
 pub use renderer::{CompileRequest, TypstRenderer, TypstSettings};
 pub use surface::{PreviewSurface, SurfaceCapabilities};
-pub use svg::{CanvasFit, InkBounds, RenderedFragment, SvgProcessor};
+pub use svg::{CanvasFit, RenderedFragment, SvgProcessRequest, SvgProcessor};

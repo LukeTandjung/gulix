@@ -47,7 +47,7 @@ use std::{
 /// will spam the "No configured language server supports \<feature>" status message confusingly.
 #[macro_export]
 macro_rules! language_server_with_feature {
-    ($editor:expr, $doc:expr, $feature:expr) => {{
+    ($editor:expr_2021, $doc:expr_2021, $feature:expr_2021) => {{
         let language_server = $doc.language_servers_with_feature($feature).next();
         match language_server {
             Some(language_server) => language_server,
@@ -703,7 +703,7 @@ pub(crate) fn code_actions_for_range(
     only: Option<Vec<CodeActionKind>>,
     trigger_kind: CodeActionTriggerKind,
 ) -> Vec<(
-    impl Future<Output = Result<Option<Vec<CodeActionOrCommand>>, helix_lsp::Error>>,
+    impl Future<Output = Result<Option<Vec<CodeActionOrCommand>>, helix_lsp::Error>> + use<>,
     LanguageServerId,
 )> {
     let mut seen_language_servers = HashSet::new();
@@ -798,10 +798,13 @@ fn code_action_on_save_step(
                 // Commands are not run on save, so only actions without an edit need resolving.
                 if let Some(edit) = action.edit.clone() {
                     edits.push(edit);
-                } else if let Some(resolve) = language_server.resolve_code_action(&action) {
-                    match resolve.await {
-                        Ok(resolved) => edits.extend(resolved.edit),
-                        Err(err) => log::error!("code-actions-on-save: resolve failed: {err}"),
+                } else {
+                    match language_server.resolve_code_action(&action) {
+                        Some(resolve) => match resolve.await {
+                            Ok(resolved) => edits.extend(resolved.edit),
+                            Err(err) => log::error!("code-actions-on-save: resolve failed: {err}"),
+                        },
+                        _ => {}
                     }
                 }
             }
@@ -1359,7 +1362,9 @@ pub fn compute_inlay_hints_for_all_views(editor: &mut Editor, jobs: &mut crate::
 fn compute_inlay_hints_for_view(
     view: &View,
     doc: &Document,
-) -> Option<std::pin::Pin<Box<impl Future<Output = Result<crate::job::Callback, anyhow::Error>>>>> {
+) -> Option<
+    std::pin::Pin<Box<impl Future<Output = Result<crate::job::Callback, anyhow::Error>> + use<>>>,
+> {
     let view_id = view.id;
     let doc_id = view.doc;
 
