@@ -17,7 +17,6 @@ pub struct FragmentId(pub u64);
 pub enum FragmentKind {
     InlineMath,
     DisplayMath,
-    CodeBlock,
     Table,
     Image,
     Figure,

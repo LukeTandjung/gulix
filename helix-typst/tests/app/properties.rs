@@ -10,7 +10,6 @@ use super::support::{context, ids};
 enum BlockKind {
     InlineMath,
     DisplayMath,
-    CodeBlock,
     Table,
     Image,
     Figure,
@@ -18,12 +17,11 @@ enum BlockKind {
 
 impl Arbitrary for BlockKind {
     fn arbitrary(generator: &mut Gen) -> Self {
-        match u8::arbitrary(generator) % 6 {
+        match u8::arbitrary(generator) % 5 {
             0 => Self::InlineMath,
             1 => Self::DisplayMath,
-            2 => Self::CodeBlock,
-            3 => Self::Table,
-            4 => Self::Image,
+            2 => Self::Table,
+            3 => Self::Image,
             _ => Self::Figure,
         }
     }
@@ -34,7 +32,6 @@ impl BlockKind {
         match self {
             Self::InlineMath => format!("$x_{index}$"),
             Self::DisplayMath => format!("$ x_{index} + y $"),
-            Self::CodeBlock => format!("```text\nvalue {index}\n```"),
             Self::Table => format!("#table(columns: 1, [cell {index}])"),
             Self::Image => format!("#image(\"figure-{index}.svg\")"),
             Self::Figure => {

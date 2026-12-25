@@ -43,12 +43,6 @@ $ sum_(i=1)^n i = (n(n + 1)) / 2 $
 
 This paragraph contains inline math: $x_i^2 + y_i^2 = r^2$.
 
-```rust
-fn main() {
-    println!("Typst code-block preview");
-}
-```
-
 #image("pixel.svg", width: 48pt)
 
 = Scrolling content

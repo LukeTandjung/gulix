@@ -13,8 +13,12 @@ use crate::{
     ports::{CompileRequest, TypstRenderer, TypstSettings},
 };
 
+/// Extra room below the content box: Typst's auto page height omits the last
+/// line's descent, so a 1pt page margin clips wrapped caption descenders.
+const BOTTOM_PADDING_PT: f32 = 3.0;
+
 /// Gulix bundles Inter Math for equations and IBM Plex Mono for text in
-/// code blocks, tables, and captions. Both families are OFL-licensed.
+/// tables and captions. Both families are OFL-licensed.
 pub const BUNDLED_FONTS: &[(&str, &[u8])] = &[
     (
         "InterMath-Regular.ttf",
@@ -239,15 +243,16 @@ fn assemble_source(plan: &CompilationPlan<'_>, preamble: &str, fragment: &str) -
         ConstructRule::MathFont(font) => {
             format!("#show math.equation: set text(font: \"{font}\")\n")
         }
-        ConstructRule::RawFont(font) => format!("#show raw: set text(font: \"{font}\")\n"),
         ConstructRule::TableStroke(stroke) => {
             format!("#set table(stroke: {})\n", rgba_percent(stroke))
         }
     };
 
+    let margin_top = plan.margin_pt;
+    let margin_bottom = plan.margin_pt + BOTTOM_PADDING_PT;
     format!(
-        "#set page(width: {page_width}, height: auto, margin: {}pt, fill: {page_fill})\n#set text(font: \"{}\", size: {}pt, fill: {foreground})\n{rules}{preamble}{fragment}\n",
-        plan.margin_pt, plan.body_font, plan.font_size_pt
+        "#set page(width: {page_width}, height: auto, margin: (top: {margin_top}pt, bottom: {margin_bottom}pt, left: {margin_top}pt, right: {margin_top}pt), fill: {page_fill})\n#set text(font: \"{}\", size: {}pt, fill: {foreground})\n{rules}{preamble}{fragment}\n",
+        plan.body_font, plan.font_size_pt
     )
 }
 

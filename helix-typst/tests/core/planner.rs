@@ -9,12 +9,11 @@ use helix_typst::{
 use quickcheck::{quickcheck, TestResult};
 
 fn kind(selector: u8) -> FragmentKind {
-    match selector % 6 {
+    match selector % 5 {
         0 => FragmentKind::InlineMath,
         1 => FragmentKind::DisplayMath,
-        2 => FragmentKind::CodeBlock,
-        3 => FragmentKind::Table,
-        4 => FragmentKind::Image,
+        2 => FragmentKind::Table,
+        3 => FragmentKind::Image,
         _ => FragmentKind::Figure,
     }
 }
@@ -108,15 +107,6 @@ quickcheck! {
                 settings.block_margin_pt,
                 if construct_rules {
                     ConstructRule::MathFont(settings.math_font)
-                } else {
-                    ConstructRule::None
-                },
-            ),
-            FragmentKind::CodeBlock => (
-                1.0,
-                settings.block_margin_pt,
-                if construct_rules {
-                    ConstructRule::RawFont(settings.body_font)
                 } else {
                     ConstructRule::None
                 },

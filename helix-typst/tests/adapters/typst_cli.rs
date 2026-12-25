@@ -123,6 +123,40 @@ fn relative_width_fragments_render_at_available_measure() {
         .quickcheck(relative_width_render_uses_available_measure as fn(u8) -> TestResult);
 }
 
+fn fractional_table_column_render_uses_available_measure(extra: u8) -> TestResult {
+    let root = tempfile::tempdir().expect("temporary document root");
+    let available_width = 320.0 + f32::from(extra % 8) * 80.0;
+    let context = RenderContext {
+        body_font_size_px: 16.0,
+        foreground_rgba: [0.0, 0.0, 0.0, 1.0],
+        background_rgba: [1.0, 1.0, 1.0, 1.0],
+        dark: false,
+        available_width_px: available_width,
+        source_root: root.path().to_path_buf(),
+    };
+    let source = "#table(columns: (auto, 1fr), [Name], [Value])";
+    let mut document =
+        DocumentPreview::new(Rope::from(source), context.clone()).expect("table document");
+    let request = document
+        .requests(context)
+        .into_iter()
+        .next()
+        .expect("render request");
+    let rendered = request
+        .render(&renderer(), &UsvgProcessor::new())
+        .expect("table render");
+
+    assert_contract(&rendered);
+    TestResult::from_bool((rendered.intrinsic_width_px - available_width).abs() <= 1.0)
+}
+
+#[test]
+fn fractional_table_columns_render_at_available_measure() {
+    QuickCheck::new()
+        .tests(4)
+        .quickcheck(fractional_table_column_render_uses_available_measure as fn(u8) -> TestResult);
+}
+
 fn imported_diagram_renders_at_available_measure(width: u8) -> TestResult {
     let root = tempfile::tempdir().expect("temporary project root");
     let document_root = root.path().join("document");
@@ -188,12 +222,11 @@ quickcheck! {
             "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"64\" height=\"40\"><rect width=\"64\" height=\"40\"/></svg>",
         )
         .expect("local figure");
-        let source = match kind % 6 {
+        let source = match kind % 5 {
             0 => "$x^2$".to_owned(),
             1 => "$ sum_(i=0)^n i $".to_owned(),
-            2 => format!("```rust\nfn main() {{ println!(\"{body}\"); }}\n```"),
-            3 => format!("#table(columns: {}, [Name], [Value])", 1 + body % 4),
-            4 => "#image(\"figure.svg\")".to_owned(),
+            2 => format!("#table(columns: {}, [Name], [Value])", 1 + body % 4),
+            3 => "#image(\"figure.svg\")".to_owned(),
             _ => "#figure(image(\"figure.svg\"), caption: [Plot])".to_owned(),
         };
         let channel = f32::from(colour) / 255.0;
@@ -245,24 +278,16 @@ quickcheck! {
 
 }
 
-fn bundled_font_metrics(text: Vec<u8>, math: bool) -> TestResult {
+fn bundled_font_metrics(text: Vec<u8>) -> TestResult {
     let text = ascii_text(&text);
     if text.is_empty() {
         return TestResult::discard();
     }
     let root = tempfile::tempdir().expect("temporary document root");
     let renderer = renderer();
-    let (with_rule, without_rule) = if math {
-        (
-            format!("#show math.equation: set text(font: \"Inter Math\")\n$ \"{text}\"^2 $"),
-            format!("$ \"{text}\"^2 $"),
-        )
-    } else {
-        (
-            format!("#show raw: set text(font: \"IBM Plex Mono\")\n```rust\n{text}\n```"),
-            format!("```rust\n{text}\n```"),
-        )
-    };
+    let with_rule =
+        format!("#show math.equation: set text(font: \"Inter Math\")\n$ \"{text}\"^2 $");
+    let without_rule = format!("$ \"{text}\"^2 $");
     let with_rule =
         format!("#set page(width: auto, height: auto, margin: 0pt, fill: none)\n{with_rule}");
     let without_rule =
@@ -273,11 +298,7 @@ fn bundled_font_metrics(text: Vec<u8>, math: bool) -> TestResult {
             &with_rule,
             root.path().to_path_buf(),
             CanvasFit::AsTypeset,
-            if math {
-                FragmentKind::InlineMath
-            } else {
-                FragmentKind::CodeBlock
-            },
+            FragmentKind::InlineMath,
         ),
     );
     let mut fallback_renderer = TypstCliRenderer::new(PathBuf::from("typst"));
@@ -293,11 +314,7 @@ fn bundled_font_metrics(text: Vec<u8>, math: bool) -> TestResult {
             &without_rule,
             root.path().to_path_buf(),
             CanvasFit::AsTypeset,
-            if math {
-                FragmentKind::InlineMath
-            } else {
-                FragmentKind::CodeBlock
-            },
+            FragmentKind::InlineMath,
         ),
     );
     assert_contract(&bundled);
@@ -308,5 +325,5 @@ fn bundled_font_metrics(text: Vec<u8>, math: bool) -> TestResult {
 
 #[test]
 fn bundled_fonts_change_metrics_for_varied_text() {
-    QuickCheck::new().quickcheck(bundled_font_metrics as fn(Vec<u8>, bool) -> TestResult);
+    QuickCheck::new().quickcheck(bundled_font_metrics as fn(Vec<u8>) -> TestResult);
 }

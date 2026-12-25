@@ -71,10 +71,7 @@ fn visit(
     // in the document. Skip the erroneous preview itself, but keep walking
     // error-bearing ancestors so their other children retain stable IDs.
     if node.diagnosis().errors
-        && matches!(
-            node.kind(),
-            SyntaxKind::Equation | SyntaxKind::Raw | SyntaxKind::FuncCall
-        )
+        && matches!(node.kind(), SyntaxKind::Equation | SyntaxKind::FuncCall)
     {
         return;
     }
@@ -146,13 +143,6 @@ fn classify(
                 FragmentKind::InlineMath
             }
         }
-        SyntaxKind::Raw => {
-            if ast::Raw::from_untyped(node)?.block() {
-                FragmentKind::CodeBlock
-            } else {
-                return None;
-            }
-        }
         SyntaxKind::FuncCall => {
             // Markup calls include their leading # in the revealed source range.
             if range_start == node_start {
@@ -191,7 +181,8 @@ fn classify(
     while let Some(current) = requirement_nodes.pop() {
         if current.kind() == SyntaxKind::Named {
             if let Some(named) = ast::Named::from_untyped(current) {
-                if named.name().as_str() == "width"
+                // Fractional table columns distribute the surrounding measure too.
+                if matches!(named.name().as_str(), "width" | "columns")
                     && expression_requires_parent_measure(named.expr().to_untyped())
                 {
                     requirements.width = WidthRequirement::ParentMeasure;

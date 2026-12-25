@@ -5,12 +5,11 @@ use quickcheck::{quickcheck, TestResult};
 use super::support::{context, document, ids, rendered};
 
 fn source_for(kind: u8, _index: usize) -> String {
-    match kind % 6 {
+    match kind % 5 {
         0 => format!("$x_{kind}$"),
         1 => format!("$ x_{kind} + y $"),
-        2 => format!("```text\nvalue {kind}\n```"),
-        3 => format!("#table(columns: 1, [cell {kind}])"),
-        4 => format!("#image(\"figure-{kind}.svg\")"),
+        2 => format!("#table(columns: 1, [cell {kind}])"),
+        3 => format!("#image(\"figure-{kind}.svg\")"),
         _ => format!("#figure(image(\"figure-{kind}.svg\"), caption: [Figure {kind}])"),
     }
 }

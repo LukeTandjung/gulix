@@ -67,7 +67,8 @@ pub fn plan_canvas_fit(ink: InkBounds) -> Result<CanvasFitPlan, &'static str> {
 
 /// Replaces repeated path geometry with `<defs>` entries and `<use>` references.
 /// Typst expands glyphs into many paths; deduplication keeps large diagrams
-/// under Tern's SVG size limit.
+/// under Tern's SVG size limit. IDs hash the geometry so independently mounted
+/// SVGs never reference each other's definitions.
 pub fn deduplicate_paths(svg: &mut Element) {
     let mut total = 0usize;
     let mut unique = Vec::new();
@@ -79,28 +80,37 @@ pub fn deduplicate_paths(svg: &mut Element) {
 
     replace_paths_with_uses(svg, &index);
     let mut defs = Element::new("defs");
-    for (id, data) in unique.into_iter().enumerate() {
+    for (id, data) in unique {
         let mut path = Element::new("path");
-        path.attributes.insert("id".into(), format!("p{id}"));
+        path.attributes.insert("id".into(), id);
         path.attributes.insert("d".into(), data);
         defs.children.push(XMLNode::Element(path));
     }
     svg.children.insert(0, XMLNode::Element(defs));
 }
 
+fn path_id(data: &str) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in data.bytes() {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("p{hash:016x}")
+}
+
 fn collect_path_data(
     element: &Element,
     total: &mut usize,
-    unique: &mut Vec<String>,
-    index: &mut HashMap<String, usize>,
+    unique: &mut Vec<(String, String)>,
+    index: &mut HashMap<String, String>,
 ) {
     if element.name == "path" {
         if let Some(data) = element.attributes.get("d") {
             *total += 1;
             if !index.contains_key(data) {
-                let id = unique.len();
-                index.insert(data.clone(), id);
-                unique.push(data.clone());
+                let id = path_id(data);
+                index.insert(data.clone(), id.clone());
+                unique.push((id, data.clone()));
             }
         }
     }
@@ -111,7 +121,7 @@ fn collect_path_data(
     }
 }
 
-fn replace_paths_with_uses(element: &mut Element, index: &HashMap<String, usize>) {
+fn replace_paths_with_uses(element: &mut Element, index: &HashMap<String, String>) {
     if element.name == "path" {
         if let Some(data) = element.attributes.remove("d") {
             let Some(id) = index.get(&data) else {
@@ -119,7 +129,7 @@ fn replace_paths_with_uses(element: &mut Element, index: &HashMap<String, usize>
                 return;
             };
             element.name = "use".into();
-            element.attributes.insert("href".into(), format!("#p{id}"));
+            element.attributes.insert("href".into(), format!("#{id}"));
             if element
                 .attributes
                 .get("stroke")

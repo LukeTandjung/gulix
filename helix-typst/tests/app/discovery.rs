@@ -10,7 +10,6 @@ use super::support::{document, ids};
 enum InputBlock {
     InlineMath(u8),
     DisplayMath(u8),
-    CodeBlock(u8),
     Table(u8),
     Image(u8),
     Figure(u8),
@@ -23,16 +22,15 @@ enum InputBlock {
 impl Arbitrary for InputBlock {
     fn arbitrary(generator: &mut Gen) -> Self {
         let value = u8::arbitrary(generator);
-        match value % 10 {
+        match value % 9 {
             0 => Self::InlineMath(value),
             1 => Self::DisplayMath(value),
-            2 => Self::CodeBlock(value),
-            3 => Self::Table(value),
-            4 => Self::Image(value),
-            5 => Self::Figure(value),
-            6 => Self::Prose(value),
-            7 => Self::Comment(value),
-            8 => Self::Raw(value),
+            2 => Self::Table(value),
+            3 => Self::Image(value),
+            4 => Self::Figure(value),
+            5 => Self::Prose(value),
+            6 => Self::Comment(value),
+            7 => Self::Raw(value),
             _ => Self::IncompleteMath(value),
         }
     }
@@ -43,7 +41,6 @@ impl InputBlock {
         match self {
             Self::InlineMath(value) => format!("$x_{value}$"),
             Self::DisplayMath(value) => format!("$ x_{value} + y $"),
-            Self::CodeBlock(value) => format!("```text\nvalue {value}\n```"),
             Self::Table(value) => format!("#table(columns: 1, [cell {value}])"),
             Self::Image(value) => format!("#image(\"figure-{value}.svg\")"),
             Self::Figure(value) => {
@@ -58,7 +55,10 @@ impl InputBlock {
 
     fn fragment(&self) -> Option<String> {
         match self {
-            Self::Prose(_) | Self::Comment(_) | Self::IncompleteMath(_) => None,
+            Self::Prose(_)
+            | Self::Comment(_)
+            | Self::Raw(_)
+            | Self::IncompleteMath(_) => None,
             _ => Some(self.source()),
         }
     }

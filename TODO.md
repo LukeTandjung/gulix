@@ -14,7 +14,6 @@ needed.
   - Inline math (`$...$`) and display math (`$ ... $`), including the
     symbols, fractions, scripts, sums, vectors, and other constructs from the
     tutorial.
-  - Fenced code blocks with optional language tags and syntax highlighting.
   - Basic `#table(...)` calls with columns, rows, cells, and header cells.
   - Basic local images and simple figures with captions.
 - Keep paragraphs, headings, emphasis, lists, and all other ordinary prose as
@@ -26,8 +25,6 @@ needed.
   - Inline equations use a suitable math font at the surrounding nominal size
     and share the text baseline instead of becoming oversized images. Display
     equations use their intrinsic size and are centred within the text column.
-  - Raw code uses a monospace font at `0.8em`, start-aligned lines, preserved
-    whitespace, and tab stops of two spaces.
   - Tables size automatic tracks to their content, use `5pt` cell inset and
     `1pt` cell strokes, and inherit the surrounding alignment. Structural table
     strokes are content, not panel chrome.

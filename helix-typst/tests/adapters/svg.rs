@@ -47,6 +47,17 @@ fn assert_contract(processor: &UsvgProcessor, rendered: &RenderedFragment) {
         .expect("output SVG must be accepted by usvg");
 }
 
+fn collect_element_ids(element: &xmltree::Element, ids: &mut Vec<String>) {
+    if let Some(id) = element.attributes.get("id") {
+        ids.push(id.clone());
+    }
+    for child in &element.children {
+        if let xmltree::XMLNode::Element(child) = child {
+            collect_element_ids(child, ids);
+        }
+    }
+}
+
 fn ink_bounds(svg: &str) -> Option<(f32, f32, f32, f32)> {
     let tree = usvg::Tree::from_data(svg.as_bytes(), &usvg::Options::default()).ok()?;
     let mut bounds: Option<(f32, f32, f32, f32)> = None;
@@ -160,6 +171,40 @@ quickcheck! {
         let text_theme_applied = rendered.svg.contains("#101820") != dark;
 
         TestResult::from_bool(background_removed && text_theme_applied)
+    }
+
+    fn distinct_geometry_path_ids_are_disjoint(first: u8, second: u8) -> TestResult {
+        let a = 1 + first % 40;
+        let b = 1 + second % 40;
+        if a == b {
+            return TestResult::discard();
+        }
+        let processor = UsvgProcessor::new();
+        let root = PathBuf::from(".");
+        let rendered_ids = |length: u8| {
+            let source = format!(
+                "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"64\" height=\"40\"><path d=\"M0 0 L{length} 0 L{length} 10 Z\"/><path d=\"M0 0 L{length} 0 L{length} 10 Z\"/></svg>",
+            );
+            let rendered = processor
+                .process(
+                    source.as_bytes(),
+                    &request(&root, false, [0.0, 0.0, 0.0, 1.0], CanvasFit::AsTypeset),
+                )
+                .expect("deduplicated SVG must process");
+            let root = xmltree::Element::parse(rendered.svg.as_bytes()).expect("well-formed SVG");
+            let mut ids = Vec::new();
+            collect_element_ids(&root, &mut ids);
+            ids
+        };
+        let first_ids = rendered_ids(a);
+        let second_ids = rendered_ids(b);
+
+        TestResult::from_bool(
+            !first_ids.is_empty()
+                && first_ids.len() == 1
+                && second_ids.len() == 1
+                && first_ids != second_ids,
+        )
     }
 
     fn repeated_path_geometry_deduplicates(dark: bool, first: u8, second: u8) -> TestResult {

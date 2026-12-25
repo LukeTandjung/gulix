@@ -28,7 +28,7 @@ quickcheck! {
     fn cursor_position_determines_active_fragment(cursor: usize) -> TestResult {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("sample.typ");
-        let source = "= Title\n\nA paragraph.\n\n```rust\nfn main() {}\n```\n";
+        let source = "= Title\n\nA paragraph.\n\n$ x + y $\n";
         std::fs::write(&path, source).unwrap();
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let _runtime_context = runtime.enter();
@@ -41,14 +41,14 @@ quickcheck! {
             let mut presentations = document
                 .presentations(None)
                 .expect("block presentation");
-            presentations.next().expect("code block")
+            presentations.next().expect("display math")
         };
         let mut active = ActiveFragment::new();
         let position = cursor % (source.chars().count() + 1);
         helix.select(position);
         active.synchronize(&mut document, helix.current_cursor(), false);
-        let start = source.find("```rust").unwrap();
-        let end = start + "```rust\nfn main() {}\n```".chars().count();
+        let start = source.find("$ x + y $").unwrap();
+        let end = start + "$ x + y $".chars().count();
         let expected = position > start && position < end;
 
         TestResult::from_bool(

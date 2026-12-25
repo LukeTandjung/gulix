@@ -35,7 +35,6 @@ pub enum PageFill {
 pub enum ConstructRule<'a> {
     None,
     MathFont(&'a str),
-    RawFont(&'a str),
     TableStroke([f32; 4]),
 }
 
@@ -71,7 +70,6 @@ impl<'a> Planner<'a> {
         match kind {
             FragmentKind::InlineMath => self.plan_inline_math(requirements),
             FragmentKind::DisplayMath => self.plan_display_math(requirements),
-            FragmentKind::CodeBlock => self.plan_code_block(requirements),
             FragmentKind::Table => self.plan_table(requirements),
             FragmentKind::Image => self.plan_image(requirements),
             FragmentKind::Figure => self.plan_figure(requirements),
@@ -93,15 +91,6 @@ impl<'a> Planner<'a> {
             self.settings.math_font_scale,
             self.settings.block_margin_pt,
             self.math_rule(),
-        )
-    }
-
-    fn plan_code_block(&self, requirements: &CompilationRequirements) -> CompilationPlan<'a> {
-        self.base_plan(
-            requirements,
-            1.0,
-            self.settings.block_margin_pt,
-            self.raw_rule(),
         )
     }
 
@@ -169,14 +158,6 @@ impl<'a> Planner<'a> {
     fn math_rule(&self) -> ConstructRule<'a> {
         if self.settings.construct_rules {
             ConstructRule::MathFont(self.settings.math_font)
-        } else {
-            ConstructRule::None
-        }
-    }
-
-    fn raw_rule(&self) -> ConstructRule<'a> {
-        if self.settings.construct_rules {
-            ConstructRule::RawFont(self.settings.body_font)
         } else {
             ConstructRule::None
         }
